@@ -1,0 +1,11 @@
+title: AWS Professional Certification Study Notes
+description: SAP-C03 and DOP-C02 study notes and quick-revision shorts
+theme: jekyll-theme-cayman
+markdown: kramdown
+kramdown:
+  parse_block_html: true
+plugins:
+  - jekyll-relative-links
+relative_links:
+  enabled: true
+  collections: false
