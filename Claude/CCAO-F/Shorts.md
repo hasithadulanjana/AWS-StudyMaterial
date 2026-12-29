@@ -48,7 +48,7 @@
 | Claude remembering preferences across chats | **Memory** (review and edit it) · sensitive one-off → **incognito chat** |
 
 - **Model tier:** the most capable model for complex reasoning and high stakes; faster, cheaper models for simple, high-volume tasks. A bigger model doesn't fix a bad prompt or missing context
-- **Effort / extended thinking:** more effort for hard analysis, less for routine work
+- **Effort level:** more effort for hard analysis, less for routine work (faster and cheaper is right when quality holds)
 - **Long chats** degrade (too much context): **summarize and restart**, move the work into a Project, or rely on memory for preferences
 
 ## D4 — Workflow design and integration (18%)

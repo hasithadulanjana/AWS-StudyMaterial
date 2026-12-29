@@ -28,7 +28,7 @@
 ## D2 — Models, prompting, context (13%)
 - **Model tier:** meet **every** binding constraint (quality, latency, cost, context); be able to say why the others fail
 - Diagnose system prompts: conflicting instructions, missing context, vague success criteria
-- **Match technique to failure:** format errors → examples or schema · reasoning errors → extended thinking / higher effort · missing facts → retrieval · inconsistent tone → system prompt + examples
+- **Match technique to failure:** format errors → examples or schema · reasoning errors → higher effort (adaptive thinking) · missing facts → retrieval · inconsistent tone → system prompt + examples
 - **Token economics:** where the tokens go (tools, system, history, retrieved docs, tool results)
 - **Caching:** breakpoints after stable prefixes; package repeated prompts as reusable Skills or templates
 - **Reasoning effort and context lifecycle** for long-running agents: context editing (clear old tool results), **memory tool**, **compaction**
