@@ -9,6 +9,11 @@ Two separate study sets, written against the official AWS exam guides (docs.aws.
 
 Both exams have 65 scored and 10 unscored questions (multiple choice and multiple response), a scaled score of 100–1,000, a pass mark of 750, and compensatory scoring: you pass on the overall score, not per domain.
 
+## Claude (Anthropic) certifications
+
+[Claude/](Claude/README.md) has an overview of all five Claude exams and one short-notes file per exam:
+[CCAO-F](Claude/CCAO-F/Shorts.md) (Associate) · [CCDV-F](Claude/CCDV-F/Shorts.md) (Developer Foundations) · [CCDV-P](Claude/CCDV-P/Shorts.md) (Developer Professional) · [CCAR-F](Claude/CCAR-F/Shorts.md) (Architect Foundations) · [CCAR-P](Claude/CCAR-P/Shorts.md) (Architect Professional)
+
 ## SAP-C03 files
 
 | File | Content |
