@@ -95,7 +95,7 @@ The guide publishes **six scenarios**. Each exam draws **four at random** (60 qu
 ## Domain 3 — Claude Code Configuration & Workflows (20%)
 
 **CLAUDE.md hierarchy**
-- User `~/.claude/CLAUDE.md` (personal, all projects) → project `./CLAUDE.md` or `.claude/CLAUDE.md` (team, committed) → subdirectory CLAUDE.md (loaded on demand when working there) → `CLAUDE.local.md` (personal, git-ignored). Managed policy CLAUDE.md for the org.
+- User `~/.claude/CLAUDE.md` (personal, all projects) → project `./CLAUDE.md` or `.claude/CLAUDE.md` (team, committed) → `CLAUDE.local.md` (personal; add it to `.gitignore` yourself). Files in the directories above the working directory load at launch; subdirectory CLAUDE.md files load on demand when Claude works there. Managed policy CLAUDE.md for the org.
 - `@path/to/file` imports; **`.claude/rules/*.md`** with path patterns (e.g., rules for `**/*.test.ts` only).
 - `/memory` to see and edit memory files (current docs use `/context all` to list which ones loaded); `/init` to generate a starter CLAUDE.md.
 

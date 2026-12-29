@@ -104,6 +104,8 @@ Definitions: **RPO** = max acceptable data loss (time since last good copy). **R
 
 AWS DR whitepaper reference: https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html
 
+AWS sources differ slightly. The bands above follow the DR whitepaper. The older Well-Architected page REL13-BP02 (now marked historical) gives backup and restore an RTO of 24 hours or less, pilot light an RPO in minutes and warm standby an RPO in seconds. Exam questions may use either set.
+
 Patterns per tier:
 - **Backup & restore**: AWS Backup cross-Region copies, S3 CRR, AMIs copied, IaC (CloudFormation/CDK) to rebuild. Test restores regularly.
 - **Pilot light**: Aurora Global Database secondary (can be headless), DynamoDB global tables, S3 CRR; ASG with desired = 0 in DR, scale on failover; Route 53 failover.

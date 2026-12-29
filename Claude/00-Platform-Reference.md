@@ -166,7 +166,7 @@ Agent design principles (Anthropic's "Building effective agents"):
 ### Settings precedence (highest first)
 1. **Managed settings** (`managed-settings.json`, MDM, server-managed from the claude.ai console); no settings file or `--settings` overrides a managed key
 2. **Command line** (`--settings <file-or-json>`)
-3. **Project local** `.claude/settings.local.json` (personal, git-ignored)
+3. **Project local** `.claude/settings.local.json` (personal; Claude Code adds it to your global git excludes when it creates the file, so add it to `.gitignore` yourself only if you create it by hand)
 4. **Shared project** `.claude/settings.json` (committed)
 5. **User** `~/.claude/settings.json`
 

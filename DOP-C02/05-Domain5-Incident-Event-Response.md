@@ -1,6 +1,6 @@
 # DOP-C02 Domain 5 — Incident and Event Response (14%)
 
-Tasks: 5.1 manage event sources to process, notify and act, 5.2 implement configuration changes in response to events, 5.3 troubleshoot system and application failures.
+Tasks: 5.1 Manage event sources to process, notify, and take action in response to events. 5.2 Implement configuration changes in response to events. 5.3 Troubleshoot system and application failures.
 
 ---
 
@@ -50,7 +50,7 @@ Lambda async: built-in retries (2 by default), **destinations** (on success / on
 ### Typical event workflows on the exam
 
 1. **AWS Health scheduled EC2 retirement** → EventBridge rule (`aws.health`, `eventTypeCode: AWS_EC2_PERSISTENT_INSTANCE_RETIREMENT_SCHEDULED` for EBS-backed instances; `AWS_EC2_INSTANCE_RETIREMENT_SCHEDULED` is the instance store-backed variant) → SSM Automation (`AWS-RestartEC2Instance`) stops/starts an EBS-backed instance (moves to new host) or Lambda notifies owner.
-2. **Exposed access key** (`AWS_RISK_CREDENTIALS_EXPOSED` Health event) → Step Functions: deactivate key, query CloudTrail for activity, notify security (the AWS "aws-health-tools" sample pattern).
+2. **Exposed access key** (`AWS_RISK_CREDENTIALS_EXPOSED` Health event) → Step Functions: delete (or deactivate) the key, summarize its recent CloudTrail activity, notify security (the AWS "aws-health-tools" sample pattern; the sample deletes the key).
 3. **GuardDuty finding** (EC2 crypto-mining) → EventBridge → Lambda/SSM: isolate instance (replace SGs with quarantine SG), snapshot EBS, tag, notify.
 4. **CodePipeline failure** → EventBridge → SNS / Amazon Q Developer in chat applications (formerly AWS Chatbot).
 5. **Security group opened to 0.0.0.0/0** → CloudTrail `AuthorizeSecurityGroupIngress` event → EventBridge → Lambda revokes rule; or Config rule `restricted-ssh` + auto remediation.
@@ -128,7 +128,7 @@ Lambda async: built-in retries (2 by default), **destinations** (on success / on
 |---|---|
 | Source action fails for GitHub | CodeConnections connection pending/unauthorized; app uninstalled from repo |
 | `Insufficient permissions` / AccessDenied on artifacts | Pipeline role lacks S3/KMS; cross-account CMK/bucket policy missing |
-| Stage stuck "In progress" on Lambda invoke action | Function never called `PutJobSuccessResult`/`PutJobFailureResult` |
+| Lambda invoke action stays "In progress", then fails | Function never called `PutJobSuccessResult`/`PutJobFailureResult`; with no reply the action times out after 20 minutes |
 | Manual approval expired | 7-day default timeout (configurable per action from 5 minutes to 60 days) |
 | Pipeline not triggering | EventBridge rule/trigger filter mismatch (branch/file path), polling disabled |
 
@@ -175,7 +175,7 @@ Lambda async: built-in retries (2 by default), **destinations** (on success / on
 | Symptom | Cause |
 |---|---|
 | Tasks stuck `PENDING` | No capacity (EC2 launch type: insufficient CPU/memory/ports; ENI limits for awsvpc), Fargate capacity, image pull slow |
-| `CannotPullContainerError` | No route to ECR (private subnet without NAT/VPC endpoints `ecr.api`, `ecr.dkr`, S3 gateway), execution role lacks ECR permissions, wrong image tag, Docker Hub rate limit |
+| `CannotPullContainerError` | No route to ECR (private subnet without NAT/VPC endpoints `ecr.api`, `ecr.dkr`, S3 gateway), task execution role (Fargate) or container instance role (EC2) lacks ECR permissions, wrong image tag, Docker Hub rate limit |
 | `ResourceInitializationError` (secrets/logs) | Execution role lacks Secrets Manager/SSM/KMS/Logs permissions or no network path |
 | Tasks keep restarting | Container health check failing, essential container exiting, app crash (`stoppedReason`, exit code), OOM (`OutOfMemoryError: Container killed due to memory usage` → raise memory) |
 | Deployment never completes | Health checks failing; circuit breaker rolls back; `minimumHealthyPercent` too high with no spare capacity |
@@ -219,7 +219,7 @@ Lambda async: built-in retries (2 by default), **destinations** (on success / on
 | Need >5 targets for one event | Multiple rules or SNS fan-out |
 | Reload app config when parameter changes | Parameter Store change event → Run Command / AppConfig |
 | Auto-fix public S3 bucket | Config rule + SSM Automation remediation |
-| Tasks fail `CannotPullContainerError` in private subnet | Add VPC endpoints (ecr.api, ecr.dkr, S3 gateway, logs) or NAT; check execution role |
+| Tasks fail `CannotPullContainerError` in private subnet | Add VPC endpoints (ecr.api, ecr.dkr, S3 gateway, logs) or NAT; check execution role (Fargate) or instance role (EC2) |
 | CFN `UPDATE_ROLLBACK_FAILED` | Fix out-of-band change, ContinueUpdateRollback with skip |
 | Lambda in VPC times out calling S3 | S3 gateway endpoint / NAT |
 | Distinguish ALB vs app 5xx | `HTTPCode_ELB_5XX_Count` vs `HTTPCode_Target_5XX_Count` |
@@ -247,8 +247,7 @@ Checked against public documentation on 29 December 2026.
 - EventBridge quotas: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html
 - EventBridge retry policy: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html
 - EventBridge events delivered via CloudTrail: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html
-- EventBridge relaunches custom event buses: https://aws.amazon.com/about-aws/whats-new/2026/09/eventbridge-relaunches-custom-event-buses/
-- Migrating from Custom Event Bus - Classic: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-migrate.html
+- EventBridge relaunches custom event buses: https://aws.amazon.com/about-aws/whats-new/2026/09/eventbridge-relaunches-custom-event-buses/; migrating from Custom Event Bus - Classic: https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-migrate.html
 - Amazon Q Developer in chat applications (formerly AWS Chatbot): https://docs.aws.amazon.com/chatbot/latest/adminguide/what-is.html
 - Lambda with SQS (visibility timeout): https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html
 - Lambda async invocation destinations: https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html
@@ -258,9 +257,9 @@ Checked against public documentation on 29 December 2026.
 - Incident Manager availability change: https://docs.aws.amazon.com/incident-manager/latest/userguide/incident-manager-availability-change.html
 - Change Manager availability change: https://docs.aws.amazon.com/systems-manager/latest/userguide/change-manager-availability-change.html
 - CodePipeline quotas (manual approval timeout): https://docs.aws.amazon.com/codepipeline/latest/userguide/limits.html
-- CodeBuild troubleshooting: https://docs.aws.amazon.com/codebuild/latest/userguide/troubleshooting.html
+- CodeBuild troubleshooting: https://docs.aws.amazon.com/codebuild/latest/userguide/troubleshooting.html; generic `COMMAND_EXECUTION_ERROR` example: https://docs.aws.amazon.com/solutions/latest/landing-zone-accelerator-on-aws/problem-core-pipeline-failure.html
 - CloudTrail Lake availability change: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-lake-service-availability-change.html
-- ECR interface VPC endpoints: https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html
+- ECS CannotPullContainer errors (execution role on Fargate, instance role on EC2): https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_cannot_pull_image.html; ECR interface VPC endpoints: https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html
 - API Gateway quotas (integration timeout): https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html
 - ALB troubleshooting (HTTP errors): https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html
-- CloudWatch application map (ServiceLens replacement): https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ServiceMap.html
+- X-Ray trace map (X-Ray service map and ServiceLens map combined): https://docs.aws.amazon.com/xray/latest/devguide/xray-console-servicemap.html; CloudWatch application map: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ServiceMap.html

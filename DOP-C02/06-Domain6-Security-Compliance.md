@@ -1,6 +1,6 @@
 # DOP-C02 Domain 6 — Security and Compliance (17%)
 
-Tasks: 6.1 identity and access management at scale, 6.2 automation for security controls and data protection, 6.3 security monitoring and auditing.
+Tasks: 6.1 Implement techniques for identity and access management at scale. 6.2 Apply automation for security controls and data protection. 6.3 Implement security monitoring and auditing solutions.
 
 ---
 
@@ -28,7 +28,7 @@ Tasks: 6.1 identity and access management at scale, 6.2 automation for security 
 | **SCP / RCP** | Org root/OU/account | Maximum for principals/resources in member accounts |
 | ACLs | S3 (legacy), VPC | Legacy cross-account |
 
-Evaluation: explicit deny → SCP/RCP allow? → resource-based allow (same account can grant alone) → identity allow ∩ boundary ∩ session policy. Cross-account requires **both** identity policy in caller account and resource/trust policy in target.
+Evaluation: explicit deny → RCP allow? → SCP allow? → resource-based allow (same account can grant alone) → identity allow ∩ boundary ∩ session policy. Cross-account requires **both** identity policy in caller account and resource/trust policy in target.
 
 ### Federation
 
@@ -53,7 +53,7 @@ Classic: allow developers to create IAM roles for their Lambda functions without
   "Statement": [
     { "Sid": "DenyLeaveOrg", "Effect": "Deny", "Action": "organizations:LeaveOrganization", "Resource": "*" },
     { "Sid": "ProtectSecurityServices", "Effect": "Deny",
-      "Action": ["cloudtrail:StopLogging","cloudtrail:DeleteTrail","config:StopConfigurationRecorder","config:DeleteConfigurationRecorder","guardduty:DeleteDetector","guardduty:DisassociateFromAdministratorAccount","securityhub:DisableSecurityHub"],
+      "Action": ["cloudtrail:StopLogging","cloudtrail:DeleteTrail","config:StopConfigurationRecorder","config:DeleteConfigurationRecorder","guardduty:DeleteDetector","guardduty:DisassociateFromAdministratorAccount","guardduty:DisassociateFromMasterAccount","securityhub:DisableSecurityHub"],
       "Resource": "*",
       "Condition": { "ArnNotLike": { "aws:PrincipalArn": "arn:aws:iam::*:role/OrgSecurityAdmin" } } },
     { "Sid": "DenyOutsideApprovedRegions", "Effect": "Deny",
@@ -84,7 +84,7 @@ Classic: allow developers to create IAM roles for their Lambda functions without
 
 ### Credential rotation for machine identities
 
-- **Secrets Manager rotation**: rotation schedule (e.g., every 30 days or cron), **managed rotation** for service-managed master/admin passwords (RDS, Aurora, Redshift, DocumentDB), **Lambda rotation functions** (single-user vs **alternating-users** strategy for zero downtime), steps `createSecret` → `setSecret` → `testSecret` → `finishSecret`, staging labels `AWSCURRENT`/`AWSPENDING`/`AWSPREVIOUS`; rotation Lambda in VPC needs endpoint to Secrets Manager and network to DB.
+- **Secrets Manager rotation**: rotation schedule (e.g., every 30 days or cron), **managed rotation** for service-managed master/admin passwords (RDS, Aurora, Redshift, DocumentDB), **Lambda rotation functions** (single-user vs **alternating-users** strategy for high availability), steps `createSecret` → `setSecret` → `testSecret` → `finishSecret`, staging labels `AWSCURRENT`/`AWSPENDING`/`AWSPREVIOUS`; rotation Lambda in VPC needs endpoint to Secrets Manager and network to DB.
 - Apps fetch secrets at runtime with caching (client-side caching libraries) → pick up rotated values.
 - IAM access keys (when unavoidable): Config rule `access-keys-rotated`, automation to rotate and store new key in Secrets Manager; better: replace with roles (IAM Roles Anywhere for on-prem).
 - **STS** temporary credentials everywhere: instance profiles, task roles, OIDC.
@@ -108,9 +108,9 @@ Classic: allow developers to create IAM roles for their Lambda functions without
 | Security groups | Stateful, allow only, reference SGs; automate audits with Firewall Manager SG policies (content audit, usage audit, common SGs) |
 | NACLs | Stateless subnet-level, deny rules, ephemeral ports |
 | Route tables | Isolation (no IGW route = private), endpoints routes |
-| **AWS Network Firewall** | Stateful/stateless rules (Suricata), domain filtering, IPS, TLS inspection; central inspection VPC with TGW; managed threat signatures |
+| **AWS Network Firewall** | Stateful/stateless rules (Suricata) in Classic policies (Next Generation policies, recommended for new firewalls, use a firewall engine plus an IPS engine), domain filtering, IPS, TLS inspection; central inspection VPC with TGW; managed threat signatures |
 | **AWS WAF** | Web ACLs (shown as protection packs in the new console) on CloudFront/ALB/API Gateway/AppSync/Cognito; managed rule groups, rate-based rules, Bot Control, logging to S3/CloudWatch Logs/Firehose |
-| **AWS Shield** | Standard (auto) / Advanced (Shield Response Team, SRT, formerly DRT; cost protection; health-based detection; L7 protection through the AWS WAF Anti-DDoS managed rule group, which replaces automatic application-layer mitigation by 29 January 2027) |
+| **AWS Shield** | Standard (auto) / Advanced (Shield Response Team, SRT; IAM names still say DRT, e.g., `AWSShieldDRTAccessPolicy`; cost protection; health-based detection; L7 protection through the AWS WAF Anti-DDoS managed rule group, which replaces automatic application-layer mitigation by 29 January 2027) |
 | **Firewall Manager** | Org-wide policies for WAF, Shield Advanced, SGs, NACLs, Network Firewall, DNS Firewall, third-party firewalls; auto-apply to new accounts/resources |
 | VPC endpoints + endpoint policies | Private access to AWS services, data perimeter |
 
@@ -124,7 +124,7 @@ Classic: allow developers to create IAM roles for their Lambda functions without
 ### Data management
 
 - **Classification**: Macie for S3; tags (`DataClassification=Confidential`) drive ABAC and backup/encryption policies.
-- **Encryption at rest**: KMS CMKs (key policies, grants, rotation, multi-Region keys), default encryption on S3 (SSE-S3 default; enforce SSE-KMS via bucket policy/default + **Bucket Keys**), **EBS encryption by default** (account-level per Region setting), RDS/Aurora encryption at creation (encrypt existing via snapshot copy), DynamoDB (always encrypted; choose AWS owned/managed/CMK), EFS (at creation), CloudWatch Logs CMK, SNS/SQS SSE, Secrets Manager/Parameter Store with KMS.
+- **Encryption at rest**: KMS CMKs (key policies, grants, rotation, multi-Region keys), default encryption on S3 (SSE-S3 default; enforce SSE-KMS via bucket policy/default + **Bucket Keys**), **EBS encryption by default** (account-level per Region setting), RDS/Aurora encryption can't be turned on in place (restore a snapshot with a KMS key or use blue/green; RDS also allows an encrypted snapshot copy or read replica, but an Aurora snapshot copy can't add encryption; new Aurora clusters are encrypted by default since 18 February 2026), DynamoDB (always encrypted; choose AWS owned/managed/CMK), EFS (at creation), CloudWatch Logs CMK, SNS/SQS SSE, Secrets Manager/Parameter Store with KMS.
 - **CloudHSM** for FIPS 140-3 Level 3 single-tenant needs; KMS **custom key store** backed by CloudHSM.
 - **Encryption in transit**: TLS everywhere (ACM on ELB/CloudFront), enforce with bucket policy `aws:SecureTransport`, RDS `rds.force_ssl` / `require_secure_transport`, ElastiCache in-transit encryption, VPN/MACsec for hybrid.
 - **Access controls**: S3 Block Public Access (account/org level), Object Ownership bucket owner enforced, bucket policies, Access Points, **S3 Access Grants**, Lake Formation for data lakes.
@@ -195,7 +195,7 @@ KMS key policy gotchas: services publishing to encrypted SNS/SQS (EventBridge, C
 |---|---|---|---|
 | Insecure web traffic (HTTP, weak TLS) | ALB HTTP→HTTPS redirect, CloudFront viewer policy, TLS policies, bucket policy `aws:SecureTransport` | Config rules (`alb-http-to-https-redirection-check`, `s3-bucket-ssl-requests-only`), Security Hub | Auto-remediate listener/bucket policy |
 | Exposed access keys | No long-term keys, roles/OIDC, git-secrets in pipelines | AWS Health `AWS_RISK_CREDENTIALS_EXPOSED`, GuardDuty credential exfiltration findings, Access Analyzer unused keys | Deactivate key, review CloudTrail, rotate (Step Functions automation) |
-| Public S3 buckets | Block Public Access at org/account, SCP deny `s3:PutBucketPublicAccessBlock` changes, RCP | Config `s3-bucket-public-read/write-prohibited`, Access Analyzer, Macie, Security Hub | SSM `AWS-DisableS3BucketPublicReadWrite` |
+| Public S3 buckets | Block Public Access at org/account, SCP deny `s3:PutAccountPublicAccessBlock` changes, RCP | Config `s3-bucket-public-read/write-prohibited`, Access Analyzer, Macie, Security Hub | SSM `AWS-DisableS3BucketPublicReadWrite` |
 | Unencrypted buckets/volumes | Default encryption, EBS encryption by default, SCP requiring encryption, CFN Hooks | Config rules | Remediate/notify (EBS can't encrypt in place: snapshot+copy) |
 | Open SSH/RDP | Session Manager instead, Firewall Manager SG policies | Config `restricted-ssh`, GuardDuty port probe | Revoke rule via Lambda/SSM |
 | Compromised instance | IMDSv2, least privilege, patching | GuardDuty, Inspector, Detective | Isolate SG, snapshot, forensics, replace |
@@ -211,7 +211,7 @@ KMS key policy gotchas: services publishing to encrypted SNS/SQS (EventBridge, C
 
 ### Alerting on anomalous security events
 
-- **CloudTrail Insights** (unusual API rates/errors), **GuardDuty** (ML anomaly detection), **CloudWatch anomaly detection** on security metrics, metric filters for specific events (failed console logins, unauthorized calls `errorCode = AccessDenied/UnauthorizedOperation`), EventBridge patterns (`ConsoleLogin` with `additionalEventData.MFAUsed = No`), **Security Hub** custom insights, **Cost Anomaly Detection** (crypto-mining cost spikes).
+- **CloudTrail Insights** (unusual API rates/errors), **GuardDuty** (ML anomaly detection), **CloudWatch anomaly detection** on security metrics, metric filters for specific events (failed console logins, unauthorized calls `errorCode = AccessDenied/UnauthorizedOperation`), EventBridge patterns (`ConsoleLogin` with `additionalEventData.MFAUsed = No`), **Security Hub CSPM** custom insights, **Cost Anomaly Detection** (crypto-mining cost spikes).
 
 ### Service and application logging
 
@@ -219,7 +219,7 @@ KMS key policy gotchas: services publishing to encrypted SNS/SQS (EventBridge, C
 
 ### Analyzing logs, metrics and findings
 
-- Athena on CloudTrail/Flow Logs/WAF logs in S3; CloudTrail Lake SQL; Logs Insights; Security Hub insights; Detective investigations; OpenSearch Security Analytics; Security Lake + Athena/SIEM.
+- Athena on CloudTrail/Flow Logs/WAF logs in S3; CloudTrail Lake SQL; Logs Insights; Security Hub CSPM insights; Detective investigations; OpenSearch Security Analytics; Security Lake + Athena/SIEM.
 
 Example CloudTrail Lake query (for existing Lake customers):
 ```sql
@@ -241,7 +241,7 @@ ORDER BY eventTime DESC
 | GitHub Actions deploy without stored keys | IAM OIDC provider + role trust with `sub` condition |
 | On-prem servers need AWS credentials | IAM Roles Anywhere (or SSM hybrid activation for SSM tasks) |
 | Same policy should scale across 100 projects | ABAC with principal/resource tags |
-| Rotate RDS password with zero downtime | Secrets Manager alternating-users rotation |
+| Rotate RDS password with highest availability | Secrets Manager alternating-users rotation |
 | Enforce MFA for IAM users | Deny-unless-`aws:MultiFactorAuthPresent` policy |
 | Stop anyone disabling GuardDuty/CloudTrail | SCP with exception for security role |
 | Enable Security Hub standards in all accounts/Regions automatically | Security Hub CSPM delegated admin + Security Hub CSPM declarative policy in Organizations (replaces the legacy central configuration) |
@@ -269,27 +269,26 @@ ORDER BY eventTime DESC
 Checked against public documentation on 29 December 2026.
 
 - Exam guide, Domain 6: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain6.html
+- IAM policy evaluation order: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic_policy-eval-denyallow.html
 - Service control policies (effects, service-linked roles, management account): https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html
 - IAM roles for OIDC and GitHub Actions: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html
-- GuardDuty actions (Service Authorization Reference): https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonguardduty.html
-- Secrets Manager rotation strategies: https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotation-strategy.html
-- Secrets Manager managed rotation: https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_managed.html
+- GuardDuty IAM actions and the still-supported legacy DisassociateFromMasterAccount: https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonguardduty.html and https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-legacy-parameters.html
+- Secrets Manager rotation strategies and managed rotation: https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotation-strategy.html and https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_managed.html
 - IMDS options and hop limit: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html
-- Firewall Manager: https://docs.aws.amazon.com/waf/latest/developerguide/fms-chapter.html
-- Shield Advanced moves to the Anti-DDoS managed rule group: https://aws.amazon.com/blogs/security/aws-shield-advanced-is-embracing-the-aws-waf-anti-ddos-managed-rule-group-what-changes-and-how-to-prepare/
+- Network Firewall policy types (Classic and Next Generation): https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-versions.html
+- Firewall Manager policy types: https://docs.aws.amazon.com/waf/latest/developerguide/working-with-policies.html
+- Shield Advanced moves to the Anti-DDoS managed rule group, and SRT access (DRT IAM names): https://aws.amazon.com/blogs/security/aws-shield-advanced-is-embracing-the-aws-waf-anti-ddos-managed-rule-group-what-changes-and-how-to-prepare/ and https://docs.aws.amazon.com/waf/latest/developerguide/authorize-srt.html
 - How AWS WAF works (protection packs): https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works.html
-- ACM EventBridge events: https://docs.aws.amazon.com/acm/latest/userguide/supported-events.html
-- ACM managed renewal: https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html
+- ACM EventBridge events and managed renewal: https://docs.aws.amazon.com/acm/latest/userguide/supported-events.html and https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html
 - CloudFront certificate requirements (us-east-1): https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html
-- S3 Block Public Access at organization level: https://aws.amazon.com/about-aws/whats-new/2025/11/amazon-s3-block-public-access-organization-level-enforcement/
-- Security Hub CSPM standards: https://docs.aws.amazon.com/securityhub/latest/userguide/standards-reference.html
-- Security Hub CSPM CIS versions: https://docs.aws.amazon.com/securityhub/latest/userguide/cis-aws-foundations-benchmark.html
-- Security Hub CSPM declarative policies (replace central configuration): https://docs.aws.amazon.com/securityhub/latest/userguide/accounts-orgs-policies.html
+- Encrypting existing RDS and Aurora databases: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html and https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Overview.Encryption.html
+- S3 Block Public Access permissions and Organizations S3 policies: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html and https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_s3.html
+- Security Hub CSPM standards and CIS versions: https://docs.aws.amazon.com/securityhub/latest/userguide/standards-reference.html and https://docs.aws.amazon.com/securityhub/latest/userguide/cis-aws-foundations-benchmark.html
+- Security Hub CSPM declarative policies (replace central configuration) and insights: https://docs.aws.amazon.com/securityhub/latest/userguide/accounts-orgs-policies.html and https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-insights.html
 - AWS Security Hub general availability: https://aws.amazon.com/about-aws/whats-new/2025/12/security-hub-near-real-time-risk-analytics/
 - SNS encryption with AWS service event sources: https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html
 - GuardDuty features and protection plans: https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html
-- GuardDuty EventBridge notification frequency: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html
-- GuardDuty findings export frequency: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_exportfindings.html
+- GuardDuty EventBridge notification and findings export frequency: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html and https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_exportfindings.html
 - GuardDuty finding types: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-active.html
 - Revoke role sessions (AWSRevokeOlderSessions): https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html
 - CloudTrail Lake availability change: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-lake-service-availability-change.html

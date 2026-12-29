@@ -1,8 +1,8 @@
 # CCAO-F — Claude Certified Associate – Foundations: Shorts
 
 **For:** business users of claude.ai (ops, marketing, PM, HR, education, comms, consultants). No code.
-**Format:** 70 Q (60 scored) · 120 min · pass 720 · $99 · guide v1.1 (7 Dec 2026) · 6 domains, 21 skills
-**The exam tests judgment, not recall.** No questions on pricing, context-window sizes or rate limits.
+**Format:** 70 Q (60 scored; scenario-based multiple choice) · 120 min · pass 720 · $99 · guide v1.1 (7 Dec 2026) · 6 domains, 21 skills
+**The exam tests judgment, not recall.** The guide says you won't be asked to recall figures such as pricing, context-window sizes or rate limits.
 
 | # | Domain | Weight |
 |---|---|---|
@@ -13,7 +13,9 @@
 | 5 | Configuration and Knowledge Management | 15% |
 | 6 | Responsible Use, Data Protection, and Governance | 17% |
 
-**Golden rule:** the right answer is the **proportionate** one. It deals with the real risk and lets the work continue. Wrong options do too little (send as is), the wrong thing (ask Claude to check its own work, switch to a bigger model) or too much (strip every figure, rewrite instructions that never changed).
+*Source note: domain names and weights were transcribed from the official guide by community study sites (claude.termidy.com, preporato on GitHub), not read from the guide itself.*
+
+**Golden rule:** the right answer is the **proportionate** one. It deals with the real risk and lets the work continue. Wrong options do too little (send as is), the wrong thing (ask Claude to check its own work, switch to a bigger model, rewrite instructions that never changed), too much (strip every figure) or act too late (a privacy step after the data was shared).
 
 **AI Fluency 4Ds (appear in every domain):** **Delegation** (what to give Claude) · **Description** (say clearly what you need) · **Discernment** (judge the output) · **Diligence** (own the result).
 
@@ -23,7 +25,7 @@
 - A good prompt has **role, context, task, constraints and output format**, plus examples when the format matters
 - Give the **why** and the audience. Claude can't read your mind or the meeting you just had
 - Big work → **stage it**: outline → approve → draft sections → review. Add checkpoints between stages
-- Different task types need different prompts (generate, transform, analyze, extract, summarize)
+- Different task types need different prompts (generate, analyze, extract, transform)
 - Weak output → find the missing piece (context? format? constraint? example?) before rewriting everything
 - Iterate in the same chat with specific feedback ("shorter, cut section 3, use a table") instead of starting over
 
@@ -31,7 +33,7 @@
 - **Fitness for purpose:** does it answer the real question, for this audience, at this accuracy level?
 - **Hallucinations:** check names, figures, dates, quotes and **citations against the source**. Don't trust a confident tone
 - Asking Claude "are you sure?" is **not** verification. Check the primary source
-- **Review depth scales with stakes:** internal brainstorm = light check · client deliverable, legal, financial, medical = full human review and an expert sign-off
+- **Review depth scales with stakes:** internal brainstorm = light skim · client deliverable = check every claim, figure and citation · legal, financial, medical, HR = full review plus an expert sign-off
 - Escalate to a human when the output drives a consequential decision or falls outside your expertise
 - Adapt the format to the reader: exec summary vs detail, table vs prose, slide vs email
 
@@ -42,7 +44,7 @@
 | Recurring work with the same instructions and files | **Project** (instructions + knowledge) |
 | A standalone document, code, diagram or app to iterate on | **Artifact** |
 | Up-to-date multi-source findings with citations | **Research** (check every citation) |
-| Numbers, CSV/Excel analysis, charts | **Code execution / analysis** (Claude runs code instead of guessing maths) |
+| Numbers, CSV/Excel analysis, charts | **Code execution / analysis** (the "code execution and file creation" setting; Claude runs code instead of guessing maths) |
 | Reusable packaged procedure or format (brand style, report template) | **Skill** |
 | Live data from Drive, Gmail, Calendar and similar | **Connectors** |
 | Claude remembering preferences across chats | **Memory** (review and edit it) · sensitive one-off → **incognito chat** |
@@ -74,4 +76,6 @@
 ## Prep
 1. Claude 101 and **AI Fluency** courses (Claude Academy, free)
 2. Hands-on: build one Project with instructions, files and a Skill; use a connector; edit memory; try incognito; compare two models and effort levels; verify a research report's citations; de-identify then analyze a spreadsheet
-3. Read the official guide's sample questions: the fast or confident option is usually wrong
+3. Official CCAO-F prep course (Partner Academy) and the guide's sample questions: look for the proportionate option
+
+Checked against public documentation on 29 December 2026. Sources are listed in Notes.md and ../00-Platform-Reference.md.

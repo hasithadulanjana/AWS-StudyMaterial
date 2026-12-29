@@ -158,7 +158,7 @@ Share with accounts, OUs or the whole org (enable sharing with Organizations, no
 
 - **AWS Config rules**: managed (e.g., `s3-bucket-public-read-prohibited`, `encrypted-volumes`, `restricted-ssh`, `required-tags`), custom (Lambda or **Guard** policy-as-code), periodic or change-triggered; **conformance packs** (templates for CIS, PCI, HIPAA, NIST); **proactive** evaluation mode before resource creation.
 - **Remediation**: Config rule → **SSM Automation** runbook (manual or automatic, with retries) — e.g., `AWS-DisableS3BucketPublicReadWrite`.
-- **Security Hub CSPM** runs most controls on AWS Config rules; **central configuration** to deploy standards/controls to all accounts and Regions from the delegated admin; **automation rules** to suppress/route findings; EventBridge integration for automated response.
+- **Security Hub CSPM** runs most controls on AWS Config rules; **Security Hub CSPM declarative policies** in AWS Organizations to enable it and set standards and controls per root, OU or account (these replace **central configuration**, now the legacy option); **automation rules** to suppress/route findings; EventBridge integration for automated response.
 - **AWS Audit Manager**: continuous evidence collection mapped to frameworks (SOC 2, PCI, HIPAA, GDPR, generative AI best practices) for auditors. It is in maintenance mode: no setup in new accounts since 30 April 2026, and AWS suggests Config conformance packs instead.
 
 ### 2.3.6 Vulnerability scanning and patching

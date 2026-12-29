@@ -1,6 +1,6 @@
 # DOP-C02 Domain 4 — Monitoring and Logging (15%)
 
-Tasks: 4.1 collect, aggregate and store logs and metrics, 4.2 audit, monitor and analyze to detect issues, 4.3 automate monitoring and event management.
+Tasks: 4.1 Configure the collection, aggregation, and storage of logs and metrics. 4.2 Audit, monitor, and analyze logs and metrics to detect issues. 4.3 Automate monitoring and event management of complex environments.
 
 ---
 
@@ -9,7 +9,7 @@ Tasks: 4.1 collect, aggregate and store logs and metrics, 4.2 audit, monitor and
 ### CloudWatch metrics fundamentals
 
 - **Namespace** (e.g., `AWS/EC2`, `MyApp`), **metric name**, **dimensions** (up to 30 name/value pairs; each unique combination is a separate metric), **timestamp**, **unit**, **statistics** (Average, Sum, Min, Max, SampleCount, percentiles p90/p99, trimmed mean).
-- **Resolution**: standard 60 s; **high-resolution** custom metrics down to 1 s (alarms at 10 s or 30 s periods). EC2 basic monitoring 5 min, **detailed monitoring** 1 min (paid).
+- **Resolution**: standard 60 s; **high-resolution** custom metrics down to 1 s (alarms at 10 s or 30 s periods). EC2 basic monitoring 5 min (status check metrics 1 min), **detailed monitoring** 1 min (paid).
 - Retention: 1-s data 3 h, 60-s data 15 days, 5-min data 63 days, 1-h data 455 days (15 months).
 - Metrics can't be deleted; they expire.
 - Custom metrics via `PutMetricData` (batch up to 1,000 metrics per call), **Embedded Metric Format** (structured JSON logs auto-extracted to metrics; asynchronous, no `PutMetricData` calls, suited to Lambda and other short-lived compute), CloudWatch agent, StatsD/collectd.
@@ -261,7 +261,7 @@ Health check gotchas: Route 53 health checkers need firewall/SG access from thei
 Checked against public documentation on 29 December 2026.
 
 - Exam guide, Domain 4: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain4.html
-- CloudWatch concepts (dimensions, resolution, retention, alarm periods): https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html
+- CloudWatch concepts (dimensions, resolution, retention, alarm periods): https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html; EC2 basic vs detailed monitoring periods: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/manage-detailed-monitoring.html
 - PutMetricData API: https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricData.html
 - Embedded metric format: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html
 - Systems Manager Default Host Management Configuration: https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-default-host-management-configuration.html
@@ -270,19 +270,18 @@ Checked against public documentation on 29 December 2026.
 - VPC Flow Logs IAM role for CloudWatch Logs: https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-iam-role.html
 - ECS container health check (HealthCheck API): https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_HealthCheck.html
 - CloudWatch Logs log classes: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html
-- CloudWatch Logs subscriptions: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions.html
-- CloudWatch Logs quotas: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/cloudwatch_limits_cwl.html
+- CloudWatch Logs subscriptions (5 per log group, 1 account-level filter per Region): https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions.html; OTLP filters are same-account only: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CrossAccountSubscriptions.html
 - Logs Insights log group selection: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Field-Indexing-Selection.html
 - Metric filters: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html
 - Alarm actions: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-actions.html
-- CloudWatch application map (replaces Service Map): https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ServiceMap.html
+- CloudWatch application map (replaces Service Map): https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ServiceMap.html; X-Ray trace map (X-Ray service map and ServiceLens map combined): https://docs.aws.amazon.com/xray/latest/devguide/xray-console-servicemap.html
 - Amazon Quick is now AWS Quick: https://aws.amazon.com/about-aws/whats-new/2026/11/amazon-quick-aws-quick/
 - X-Ray SDK and daemon support timeline: https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-daemon-timeline.html
 - Lambda X-Ray tracing: https://docs.aws.amazon.com/lambda/latest/dg/services-xray.html
 - Services in full shutdown (Inspector Classic): https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html
 - CloudTrail Lake availability change: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-lake-service-availability-change.html
 - How CloudTrail works (delivery time): https://docs.aws.amazon.com/awscloudtrail/latest/userguide/how-cloudtrail-works.html
-- EC2 automatic instance recovery: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html
-- Route 53 health check values: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-creating-values.html
+- EC2 automatic instance recovery: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html; simplified automatic recovery limits: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-configuration-recovery.html
+- How Route 53 determines health (intervals, 5,120-byte string match, HTTPS certificates, private endpoint checks): https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html; failure threshold range: https://docs.aws.amazon.com/Route53/latest/APIReference/API_HealthCheckConfig.html
 - Route 53 private endpoint health checks: https://aws.amazon.com/about-aws/whats-new/2026/11/route-53-private-endpoint-health-checks/
 - Incident Manager availability change: https://docs.aws.amazon.com/incident-manager/latest/userguide/incident-manager-availability-change.html

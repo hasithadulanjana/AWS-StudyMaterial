@@ -133,6 +133,8 @@ Tasks: 3.1 Implement highly available solutions to meet resilience and business 
 | Warm standby | Seconds–minutes / minutes | Scaled-down running stack, Route 53 failover, auto scaling up |
 | Multi-site active/active | ~0 / ~0 | Global routing, multi-active data |
 
+These bands follow Well-Architected REL13-BP02 (now marked historical). The DR whitepaper's summary figure gives one band for RPO and RTO together: hours, tens of minutes, minutes, real time.
+
 ### AWS Backup
 
 - Backup plans (frequency, window, lifecycle to cold storage, retention, **copy to another Region/account**), resource assignment by tags, **backup vaults** (KMS, access policies, **Vault Lock** governance/compliance), **Organizations backup policies**, **cross-account backup** (delegated admin), **Backup Audit Manager** (compliance reports), **restore testing** (automated scheduled restore jobs + validation).

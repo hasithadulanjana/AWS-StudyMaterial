@@ -4,7 +4,7 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 
 **Exam:** 65 scored + 10 unscored · 180 min · pass 750/1000 · D1 22% · D2 17% · D3 15% · D4 15% · D5 14% · D6 17%
 **Golden rule:** pick the most **automated, native, managed** option (EventBridge + SSM instead of cron scripts, Config remediation instead of polling Lambdas, CodeDeploy alarms instead of manual rollback).
-**Retired but still on the list:** OpsWorks (→ SSM State Manager) · CodeStar (→ CodePipeline) · Proton · CodeGuru Reviewer (→ Inspector code security). **CodeCommit is back** (GA Nov 2025).
+**Retired or changed, still on the in-scope list:** OpsWorks (shut down for all customers → SSM State Manager) · CodeStar (→ CodePipeline) · Proton (support ended 7 Oct 2026) · CodeGuru Reviewer (→ Inspector code security; maintenance: no new repository associations since 7 Nov 2025, existing ones keep working). **CodeCommit** is GA again (24 Nov 2025) but isn't on the current in-scope list.
 
 ---
 
@@ -13,10 +13,10 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 ### CodePipeline
 - Stages → actions; same `runOrder` = parallel
 - **V2**: triggers with branch/tag/**file path** filters · variables · modes **SUPERSEDED** (default) / **QUEUED** / **PARALLEL** · stage conditions + automatic rollback
-- Manual approval times out after **7 days**
-- Lambda invoke action must call `PutJobSuccessResult` / `PutJobFailureResult`, otherwise the stage hangs
+- Manual approval times out after **7 days** by default (configurable per action, 5 minutes to 60 days)
+- Lambda invoke action must call `PutJobSuccessResult` / `PutJobFailureResult`, otherwise the action times out after 20 minutes with no reply (up to 24 hours while it reports in progress)
 - Cross-Region action → needs an artifact bucket in that Region
-- Notify on failure → EventBridge `Pipeline Execution State Change` FAILED → SNS
+- Notify on failure → EventBridge `CodePipeline Pipeline Execution State Change` FAILED → SNS
 - **Cross-account:** CMK (not `aws/s3`) + key policy + bucket policy + target role + CFN service role
 - GitHub source → **CodeConnections**
 
@@ -49,7 +49,7 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 - Stuck Pending → agent not running, wrong tags, no instance profile, no network
 - HEALTH_CONSTRAINTS → too many instances failed
 - Script timeout → long-running or foreground process
-- New ASG instances on the old version → CodeDeploy ASG hook broken
+- New ASG instances on the old version → scale-out during a deployment installs the **previous** revision, then CodeDeploy starts a **follow-on deployment** by default · keep the CodeDeploy ASG hook
 
 ### Elastic Beanstalk
 - All at once (downtime) · Rolling (reduced capacity) · Rolling + additional batch (full capacity) · **Immutable** (new ASG, safest rollback) · **Traffic splitting** (canary) · **Blue/green** = separate environment + **CNAME swap**
@@ -79,7 +79,7 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 - Deploy without user permissions → **CFN service role** (users need `iam:PassRole`)
 
 **CloudFormation troubleshooting**
-- "0 SUCCESS signals" → no network to the CFN endpoint, cfn-init error, wrong logical ID, timeout too short
+- "Failed to receive N resource signal(s) within the specified duration" (ASGs: "Received 0 SUCCESS signal(s) out of N") → no network to the CFN endpoint, cfn-init error, wrong logical ID, timeout too short
 - `UPDATE_ROLLBACK_FAILED` → fix the cause → `ContinueUpdateRollback` (skip resources)
 - `DELETE_FAILED` → non-empty bucket, resource in use, export still imported
 - Custom resource hangs → Lambda never PUT to the ResponseURL (default timeout 1 h; handle **Delete**)
@@ -108,13 +108,13 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 
 ### Multi-account
 - New accounts with a baseline → **Control Tower Account Factory** / **AFT** / CfCT
-- Guardrails → **SCPs** (never grant; not on the management account or service-linked roles; max 5 per target)
-- Org-wide security services → delegated admin + auto-enable (GuardDuty, Security Hub central configuration, Inspector, Macie, Detective)
+- Guardrails → **SCPs** (never grant; not on the management account or service-linked roles; max **10** per root/OU/account since 15 May 2026, RCPs still 5)
+- Org-wide security services → delegated admin + auto-enable (GuardDuty, Inspector, Macie, Detective) · Security Hub CSPM → **declarative policies** (replace central configuration)
 - WAF/SG rules across accounts → **Firewall Manager**
 - Investigate the scope of a finding → **Detective**
 
 ### Systems Manager
-- Managed node = SSM Agent + `AmazonSSMManagedInstanceCore` (or **DHMC**) + endpoints `ssm`, `ssmmessages`, `ec2messages`
+- Managed node = SSM Agent + `AmazonSSMManagedInstanceCore` (or **DHMC**: account + Region setting, Quick Setup rolls it out org-wide) + endpoints `ssm`, `ssmmessages`, `ec2messages`
 - On-prem → hybrid activation (`mi-` IDs)
 - Patching: baselines (auto-approve after N days) + patch groups/**patch policies** + maintenance windows · `AWS-RunPatchBaseline` Scan/Install
 - No SSH/bastion, audited sessions → **Session Manager** (logs to S3/CloudWatch)
@@ -129,7 +129,7 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 
 ### SPOFs → fixes
 - Single EC2 → ASG across AZs (or ASG 1/1/1 for self-healing)
-- One NAT GW → one per AZ · single-AZ RDS → Multi-AZ
+- One NAT GW → one zonal NAT GW per AZ, or one **regional** NAT GW (Nov 2025) · single-AZ RDS → Multi-AZ
 - Cron box → EventBridge Scheduler · hard-coded IPs → DNS/ELB
 
 ### Cross-Region features
@@ -144,10 +144,10 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 
 ### Auto Scaling (very high yield)
 - App health → **ELB health check type** · boot kills instances → raise the **grace period**
-- **Lifecycle hooks**: Pending:Wait / Terminating:Wait · default timeout **3600 s** · `CompleteLifecycleAction` · result CONTINUE/ABANDON
+- **Lifecycle hooks**: Pending:Wait / Terminating:Wait · heartbeat timeout default **3600 s** (30–7200 s; total wait max 48 h or 100× heartbeat, whichever is smaller) · `CompleteLifecycleAction` · result CONTINUE/ABANDON (default **ABANDON**)
 - Slow boot → **warm pools** (Stopped is cheapest) · recurring peaks → **predictive scaling**
 - New AMI rollout → **instance refresh** (checkpoints, skip matching, auto rollback)
-- Debug without replacement → **Standby** or suspend `ReplaceUnhealthy`/`HealthCheck`
+- Debug without replacement → **Standby** or suspend `ReplaceUnhealthy`/`HealthCheck` (`InstanceRefresh` can be suspended too)
 - Protect busy instances → scale-in protection
 - Spot → mixed instances + **price-capacity-optimized** + Capacity Rebalancing
 
@@ -160,11 +160,11 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 - EKS pods pending → Cluster Autoscaler / **Karpenter** · pods → HPA
 - RDS disk → **storage autoscaling** · DynamoDB → auto scaling or on-demand · Aurora → replica auto scaling / Serverless v2
 - Lambda: reserved / provisioned concurrency · SQS **max concurrency** · Kinesis parallelization factor
-- API Gateway default 10,000 rps / 5,000 burst per Region
+- API Gateway account throttle: 10,000 rps / 5,000 burst per Region by default (2,500 / 1,250 in some newer Regions)
 
 ### DR
 - Backup & restore · pilot light · warm standby · active/active
-- **AWS Backup**: plans, cross-Region/account copy, **Vault Lock**, org backup policies, restore testing, Audit Manager
+- **AWS Backup**: plans, cross-Region/account copy, **Vault Lock**, org backup policies, restore testing, Backup Audit Manager
 - Server DR → **Elastic Disaster Recovery**
 - Test with FIS, Resilience Hub, Route 53 health check failure, CloudFront origin failover
 
@@ -173,18 +173,18 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 ## D4 — Monitoring and logging (15%)
 
 ### Metrics
-- Dimensions = separate metrics · standard 60 s · high-res 1 s · EC2 basic 5 min / detailed 1 min
+- Dimensions = separate metrics · standard 60 s · high-res 1 s · EC2 basic 5 min (status checks 1 min) / detailed 1 min
 - Retention: 1 s → 3 h · 60 s → 15 d · 5 min → 63 d · 1 h → 15 months
-- EC2 has **no memory/disk-space metric** → **CloudWatch agent** (config in Parameter Store, deployed via SSM, `CWAgent` namespace)
-- Cheapest custom metrics from Lambda/containers → **Embedded Metric Format**
+- EC2 has **no memory/disk-space metric** → **CloudWatch agent** (config in Parameter Store, deployed via SSM, `CWAgent` namespace with the Classic config)
+- Custom metrics from Lambda/short-lived compute without `PutMetricData` calls → **Embedded Metric Format**
 - Billing metric and CloudFront metrics → **us-east-1**
-- RDS queue length → `DiskQueueDepth` · ALB vs app 5xx → `HTTPCode_ELB_5XX` vs `HTTPCode_Target_5XX`
+- RDS queue length → `DiskQueueDepth` · ALB vs app 5xx → `HTTPCode_ELB_5XX_Count` vs `HTTPCode_Target_5XX_Count`
 
 ### Logs
 - Default retention = **never expire** → set it
 - KMS on a log group → key policy allows `logs.<region>.amazonaws.com`
 - Count patterns → **metric filter** (new events only)
-- Real-time stream → **subscription filter** (Kinesis, Firehose, Lambda, OpenSearch; **max 2 per log group**; account-level policy)
+- Real-time stream → **subscription filter** (Kinesis, Firehose, Lambda, OpenSearch; **up to 5 per log group**, plus 1 account-level policy per Region)
 - Cross-account → **destination** + destination policy in the central account
 - Batch to S3 → `CreateExportTask` (up to 12 h delay)
 - Ad hoc queries → **Logs Insights** (`fields | filter | parse | stats | sort | limit`) · history in S3 → **Athena**
@@ -203,18 +203,18 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 - Default sampling: 1 req/s + 5%
 - Lambda → active tracing + `AWSXRayDaemonWriteAccess` · API Gateway → stage setting
 - ECS → **daemon/ADOT sidecar on UDP 2000** + task role · EKS → ADOT add-on (DaemonSet) · Beanstalk → `XRayEnabled`
-- New instrumentation → **ADOT / OpenTelemetry**
+- X-Ray SDKs + daemon in maintenance mode since 25 Feb 2026 → new instrumentation → **ADOT / OpenTelemetry**
 
 ### CloudTrail / Config / Inspector
 - Management events on by default (90-day history) · **data events** opt-in · Insights = unusual rates
-- Tamper-evident logs → **log file validation**; delivery ~5–15 min
+- Tamper-evident logs → **log file validation**; S3 delivery averages ~5 min (not guaranteed)
 - Config: change-triggered or periodic rules · aggregator · conformance packs · record IAM in one Region only
-- Inspector v2: continuous EC2/ECR/Lambda + CIS scans (Classic assessment templates are legacy)
+- Inspector v2: continuous EC2/ECR/Lambda + CIS scans (Inspector Classic and its assessment templates ended 20 May 2026)
 
 ### Event automation
 - S3 events → SNS/SQS/Lambda, or **EventBridge** for richer filtering and many targets
 - EventBridge pattern operators: prefix, suffix, anything-but, numeric, exists, CIDR, wildcard, `$or`
-- Private-resource Route 53 health → **CloudWatch alarm health check**
+- Private-resource Route 53 health → **CloudWatch alarm health check** (classic answer) or Route 53 private endpoint health check (Nov 2026)
 - Hardware failure, keep IP/EBS → **EC2 auto recovery** (`StatusCheckFailed_System`)
 - Auto-fix → **Config rule + SSM Automation remediation**
 
@@ -224,7 +224,7 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 
 ### Event sources
 - AWS outages/maintenance → **AWS Health** → EventBridge (`aws.health`) · org view via delegated admin
-- Exposed key → Health `AWS_RISK_CREDENTIALS_EXPOSED` → Step Functions (deactivate, investigate, notify)
+- Exposed key → Health `AWS_RISK_CREDENTIALS_EXPOSED` → Step Functions (delete or deactivate the key, review its CloudTrail activity, notify)
 - API call reaction → EventBridge "AWS API Call via CloudTrail"
 - GuardDuty finding → EventBridge → isolate SG + snapshot + notify
 
@@ -246,7 +246,7 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 |---|---|
 | CodeBuild `YAML_FILE_ERROR` | buildspec path/indentation |
 | `Cannot connect to the Docker daemon` | privileged mode off |
-| ECS `CannotPullContainerError` | no NAT/endpoints (ecr.api, ecr.dkr, S3 gateway) or **execution role** |
+| ECS `CannotPullContainerError` | no NAT/endpoints (ecr.api, ecr.dkr, S3 gateway) or **task execution role** (Fargate) / container instance role (EC2) |
 | ECS `ResourceInitializationError` | execution role/network for secrets/logs |
 | ECS tasks PENDING | no CPU/memory/ENI capacity |
 | ECS OOM killed | raise task memory |
@@ -254,11 +254,11 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 | EKS ImagePullBackOff / CrashLoopBackOff | registry access / app or probe failure |
 | kubectl Unauthorized | missing access entry / aws-auth |
 | ASG launch fails | capacity/quota/AMI KMS grant/bad launch template |
-| ASG Pending:Wait forever | lifecycle hook never completed (1 h timeout) |
+| ASG stuck Pending:Wait | lifecycle hook never completed (waits for the heartbeat timeout, default 1 h) |
 | Lambda timeout in VPC | no NAT/endpoint |
 | Lambda 429 | concurrency limits |
-| API GW 502 / 504 / 429 / 403 | bad proxy response / 29 s timeout / throttle / WAF, policy, key |
-| ALB 502 / 503 / 504 | bad target response / no healthy targets / target timeout |
+| API GW 502 / 504 / 429 / 403 | bad proxy response / 29 s default integration timeout / throttle / WAF, policy, key |
+| ALB 502 / 503 / 504 | bad target response / no registered targets (all unhealthy → fails open) / target timeout |
 | StackSet OUTDATED | failure in that account/Region (role, quota) |
 
 ---
@@ -267,7 +267,7 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 
 ### IAM
 - Humans → **Identity Center** · machines → **roles** · IAM users only for legacy/break-glass
-- Evaluation: explicit Deny → SCP/RCP → resource policy → identity ∩ boundary ∩ session
+- Evaluation: explicit Deny → RCP → SCP → resource policy → identity ∩ boundary ∩ session
 - Groups can't be principals · role chaining max 1 h
 - Devs create roles safely → **boundary** + condition `iam:PermissionsBoundary` + deny removing it + scoped `iam:PassRole`
 - Scale across projects → **ABAC** (`aws:ResourceTag/Project = ${aws:PrincipalTag/Project}`) + control the tags
@@ -278,7 +278,7 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 
 ### Secrets
 - Rotation → **Secrets Manager** (managed for RDS; Lambda rotation create → set → test → finish; labels AWSCURRENT/AWSPENDING)
-- Zero-downtime rotation → **alternating users**
+- Highest-availability rotation → **alternating users**
 - Rotation Lambda in a VPC → needs a Secrets Manager endpoint + DB network access
 - Old access keys → Config `access-keys-rotated` → automate (better: replace with roles)
 
@@ -289,7 +289,7 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 - Org-wide WAF/SG/Network Firewall policies → **Firewall Manager**
 - Egress domain filtering → **Network Firewall**
 - ACM: DNS validation auto-renews · **imported certs don't** → expiry event (45 days) / Config rule · CloudFront certs in us-east-1
-- EBS encryption by default (per Region) · RDS encryption at creation only (snapshot copy to encrypt)
+- EBS encryption by default (per Region) · RDS/Aurora: no in-place encryption → restore with a KMS key or use blue/green (RDS also: encrypted snapshot copy or read replica) · new Aurora clusters encrypted by default since Feb 2026
 - S3: Block Public Access (org) · TLS-only policy · SSE-KMS + Bucket Keys
 - PII discovery → **Macie** automated discovery
 - Single-tenant HSM → **CloudHSM**
@@ -303,6 +303,8 @@ One page per domain. Each line is "if you see X → think Y". Full detail is in 
 ### Threat → fix
 - Public bucket → Block Public Access + Config `s3-bucket-public-read-prohibited` + `AWS-DisableS3BucketPublicReadWrite`
 - Open SSH → Session Manager + Config `restricted-ssh` + revoke via Lambda/SSM
-- Exposed key → Health event → deactivate + CloudTrail review
+- Exposed key → Health event → delete or deactivate the key + CloudTrail review
 - Compromised EC2 → quarantine SG + snapshot + replace
 - HTTP traffic → redirect to HTTPS + `aws:SecureTransport` + Config checks
+
+Checked against public documentation on 29 December 2026. Sources are listed at the end of each domain's notes file.

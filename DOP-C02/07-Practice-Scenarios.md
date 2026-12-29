@@ -151,7 +151,7 @@ Respond automatically when AWS detects an IAM access key exposed in a public Git
 ### Q19 (Domain 6) — Public buckets
 Ensure any S3 bucket that becomes public in any account is automatically fixed and the security team is notified.
 
-<details><summary>Answer</summary>Prevent with S3 Block Public Access at account level, or org level through an AWS Organizations S3 policy (SCP to stop disabling it). Detect/fix with Config rules `s3-bucket-public-read-prohibited` / `-write-prohibited` (org conformance pack) + auto remediation `AWS-DisableS3BucketPublicReadWrite`; EventBridge on compliance change → SNS.</details>
+<details><summary>Answer</summary>Prevent with S3 Block Public Access at org level through an AWS Organizations S3 policy (member accounts can't change it), or at account level with an SCP that denies `s3:PutAccountPublicAccessBlock`. Detect/fix with Config rules `s3-bucket-public-read-prohibited` / `-write-prohibited` (org conformance pack) + auto remediation `AWS-DisableS3BucketPublicReadWrite`; EventBridge on compliance change → SNS.</details>
 
 ---
 
@@ -171,7 +171,7 @@ Checked against public documentation on 29 December 2026.
 - StackSets automatic deployments: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html
 - Install the CloudWatch agent with Systems Manager: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/installing-cloudwatch-agent-ssm.html
 - EC2 Auto Scaling warm pools: https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html
-- Aurora Global Database: https://aws.amazon.com/rds/aurora/global-database/
+- Aurora Global Database (switchover and failover): https://aws.amazon.com/rds/aurora/global-database/ and https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database.html
 - CloudWatch Logs cross-account subscriptions: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CrossAccountSubscriptions.html
 - Account-level subscription filters: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters-AccountLevel.html
 - Firehose backup settings: https://docs.aws.amazon.com/firehose/latest/dev/create-configure-backup.html
@@ -181,7 +181,9 @@ Checked against public documentation on 29 December 2026.
 - CloudFormation continue update rollback: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html
 - IAM permissions boundaries: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
 - AWS Health Tools, exposed credentials sample: https://github.com/aws/aws-health-tools/blob/master/automated-actions/AWS_RISK_CREDENTIALS_EXPOSED/README.md
-- S3 Block Public Access at organization level: https://aws.amazon.com/about-aws/whats-new/2025/11/amazon-s3-block-public-access-organization-level-enforcement/
+- Organizations S3 policies (Block Public Access, override protection): https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_s3.html
+- S3 Block Public Access permissions: https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html
+- AWS Config managed rules list: https://docs.aws.amazon.com/config/latest/developerguide/managed-rules-by-aws-config.html
 - AWS-DisableS3BucketPublicReadWrite runbook: https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-disables3bucketpublicreadwrite.html
 - Security Hub CSPM declarative policies: https://docs.aws.amazon.com/securityhub/latest/userguide/accounts-orgs-policies.html
 - Security Hub CSPM central configuration (legacy): https://docs.aws.amazon.com/securityhub/latest/userguide/central-configuration-intro.html

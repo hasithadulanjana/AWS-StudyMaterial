@@ -160,7 +160,7 @@ Troubleshooting: stack fails with "Failed to receive 1 resource signal(s) within
 | Control | Org-wide mechanism |
 |---|---|
 | AWS Config | Control Tower, or StackSets / Config **organization rules** and **organization conformance packs**; aggregator in audit account |
-| Security Hub (CSPM) | **Delegated admin** + **central configuration policies** (enable standards/controls per OU), auto-enable new accounts, cross-Region aggregation |
+| Security Hub (CSPM) | **Delegated admin** + **Security Hub CSPM declarative policies** in Organizations (enable standards and controls per root, OU or account; accounts that join inherit them; they replace central configuration), cross-Region aggregation |
 | GuardDuty | Delegated admin, auto-enable for org (incl. protection plans: S3, EKS, Runtime Monitoring, Malware Protection, RDS, Lambda) |
 | Amazon Detective | Delegated admin, behavior graph across accounts; investigate GuardDuty findings (entity profiles, timelines) |
 | Inspector | Delegated admin, auto-activation for EC2/ECR/Lambda |
