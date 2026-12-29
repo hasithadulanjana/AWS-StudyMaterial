@@ -1,14 +1,18 @@
 # Claude Certifications — Overview
 
-Anthropic runs five proctored Claude certifications through Pearson VUE. Each folder has short notes for one exam.
+Anthropic runs five proctored Claude certifications through Pearson VUE. Each folder has **detailed notes** (`Notes.md`) and **quick-revision shorts** (`Shorts.md`) for one exam.
 
-| Folder | Exam | Code | Price | Questions | Guide version |
-|---|---|---|---|---|---|
-| [CCAO-F](CCAO-F/Shorts.md) | Claude Certified Associate – Foundations | CCAO-F | $99 | 70 (60 scored) | v1.1, 7 Dec 2026 |
-| [CCDV-F](CCDV-F/Shorts.md) | Claude Certified Developer – Foundations | CCDV-F | $125 | 70 (60 scored) | v1.1, 7 Dec 2026 |
-| [CCDV-P](CCDV-P/Shorts.md) | Claude Certified Developer – Professional | CCDV-P | $175 | 70 (60 scored) | v1.0, Nov 2026 |
-| [CCAR-F](CCAR-F/Shorts.md) | Claude Certified Architect – Foundations | CCAR-F | $125 | 60 | v1.2, Dec 2026 |
-| [CCAR-P](CCAR-P/Shorts.md) | Claude Certified Architect – Professional | CCAR-P | $175 | 70 (60 scored) | v1.1, 7 Dec 2026 |
+Start with **[00-Platform-Reference.md](00-Platform-Reference.md)**: the shared technical reference for the four technical exams (models, Messages API, stop reasons, errors, effort, tools, structured outputs, caching, context management, Agent SDK vs Managed Agents, Claude Code, MCP), checked against the current docs.
+
+| Exam | Code | Price | Questions | Guide version | Detailed | Short |
+|---|---|---|---|---|---|---|
+| Claude Certified Associate – Foundations | CCAO-F | $99 | 70 (60 scored) | v1.1, 7 Dec 2026 | [Notes](CCAO-F/Notes.md) | [Shorts](CCAO-F/Shorts.md) |
+| Claude Certified Developer – Foundations | CCDV-F | $125 | 70 (60 scored) | v1.1, 7 Dec 2026 | [Notes](CCDV-F/Notes.md) | [Shorts](CCDV-F/Shorts.md) |
+| Claude Certified Developer – Professional | CCDV-P | $175 | 70 (60 scored) | v1.0, Nov 2026 | [Notes](CCDV-P/Notes.md) | [Shorts](CCDV-P/Shorts.md) |
+| Claude Certified Architect – Foundations | CCAR-F | $125 | 60 | v1.2, Dec 2026 | [Notes](CCAR-F/Notes.md) | [Shorts](CCAR-F/Shorts.md) |
+| Claude Certified Architect – Professional | CCAR-P | $175 | 70 (60 scored) | v1.1, 7 Dec 2026 | [Notes](CCAR-P/Notes.md) | [Shorts](CCAR-P/Shorts.md) |
+
+> **Docs moved faster than the exam guides.** Since the guides were written, Claude Code renamed the Task tool to the Agent tool and merged custom commands into skills. On the API, prefill and manual extended thinking were removed from the newest models, and forced `tool_choice` now returns an error on them. The notes flag each change; answer questions in the guide's terms.
 
 ## Common facts (all five)
 

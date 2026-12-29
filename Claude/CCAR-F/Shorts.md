@@ -25,7 +25,7 @@
 ## D1 — Agentic architecture & orchestration (27%)
 - Agent loop runs on **`stop_reason`**: `tool_use` → run tools → return `tool_result` → loop; `end_turn` → done. Never infer "done" from the reply text
 - **Subagents don't see the lead agent's history.** Pass everything they need in the task prompt
-- Spawn subagents with the **Task** tool; `"Task"` must be in `allowedTools`
+- Spawn subagents with the **Task** tool; `"Task"` must be in `allowedTools` (exam guide term; current Claude Code calls it the **Agent** tool)
 - Emit **several Task calls in one response** to run subagents in parallel
 - **Hooks vs prompt instructions:** a hook **guarantees** behavior (e.g., `PreToolUse` blocks a refund above a limit; `PostToolUse` normalizes or logs results); a prompt only makes it likely. Required compliance → hook
 - Escalate to a human on policy exceptions, low confidence, customer request, or repeated failure, with a structured handoff summary
@@ -41,7 +41,7 @@
 ## D3 — Claude Code configuration & workflows (20%)
 - **CLAUDE.md order:** user (`~/.claude/CLAUDE.md`) → project (`./CLAUDE.md`) → folder-level CLAUDE.md (loaded when working there); `@import` other files; check with **`/memory`**
 - **`.claude/rules/`** with path patterns for file-type-specific rules
-- **`.claude/commands/`**: custom slash commands (project, shared via git) vs `~/.claude/commands/` (personal)
+- **`.claude/commands/`**: custom slash commands (project, shared via git) vs `~/.claude/commands/` (personal). Commands are now merged into skills; both formats work
 - **`.claude/skills/<name>/SKILL.md`** frontmatter: `name`, `description`, **`allowed-tools`**, **`context: fork`** (run in a separate context so it doesn't flood the main one)
 - **Plan mode** for big or unfamiliar changes (explore and plan read-only, then execute); direct execution for small, clear edits
 - Context tools: `/compact`, `/clear`, `--resume`, `fork_session`, **Explore** subagent for read-only codebase search
@@ -49,6 +49,7 @@
 - v1.2 adds: **enforced configuration** (managed settings), run limits and prompt flags for pipeline runs
 
 ## D4 — Prompt engineering & structured output (20%)
+- Current docs: use **JSON outputs** (`output_config.format`) or **strict tool use** (`strict: true`); forced `tool_choice` returns 400 on the newest models (Fable 5.x, Opus/Sonnet 5.5–5.6). The exam guide's pattern, still valid on older models:
 - Structured output: define a **tool with a JSON `input_schema`** and force it with `tool_choice`:
   - `auto` → model may answer in text
   - `any` → must call some tool

@@ -11,7 +11,7 @@ Both exams have 65 scored and 10 unscored questions (multiple choice and multipl
 
 ## Claude (Anthropic) certifications
 
-[Claude/](Claude/README.md) has an overview of all five Claude exams and one short-notes file per exam:
+[Claude/](Claude/README.md) has an overview of all five Claude exams, a [shared platform reference](Claude/00-Platform-Reference.md), and detailed notes (`Notes.md`) plus shorts for each exam. Shorts:
 [CCAO-F](Claude/CCAO-F/Shorts.md) (Associate) · [CCDV-F](Claude/CCDV-F/Shorts.md) (Developer Foundations) · [CCDV-P](Claude/CCDV-P/Shorts.md) (Developer Professional) · [CCAR-F](Claude/CCAR-F/Shorts.md) (Architect Foundations) · [CCAR-P](Claude/CCAR-P/Shorts.md) (Architect Professional)
 
 ## SAP-C03 files
