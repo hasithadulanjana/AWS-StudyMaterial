@@ -12,7 +12,7 @@ Tasks: 4.1 collect, aggregate and store logs and metrics, 4.2 audit, monitor and
 - **Resolution**: standard 60 s; **high-resolution** custom metrics down to 1 s (alarms at 10 s or 30 s periods). EC2 basic monitoring 5 min, **detailed monitoring** 1 min (paid).
 - Retention: 1-s data 3 h, 60-s data 15 days, 5-min data 63 days, 1-h data 455 days (15 months).
 - Metrics can't be deleted; they expire.
-- Custom metrics via `PutMetricData` (batch up to 1,000 metrics per call), **Embedded Metric Format** (structured JSON logs auto-extracted to metrics — cheapest/highest throughput from Lambda/containers), CloudWatch agent, StatsD/collectd.
+- Custom metrics via `PutMetricData` (batch up to 1,000 metrics per call), **Embedded Metric Format** (structured JSON logs auto-extracted to metrics; asynchronous, no `PutMetricData` calls, suited to Lambda and other short-lived compute), CloudWatch agent, StatsD/collectd.
 - **Metric math** (e.g., error rate = errors/requests × 100), **Metrics Insights** (SQL over metrics, e.g., top 10 instances by CPU), **search expressions**.
 
 ### Default metrics worth memorizing
@@ -35,18 +35,18 @@ Tasks: 4.1 collect, aggregate and store logs and metrics, 4.2 audit, monitor and
 
 ### CloudWatch agent
 
-- Collects **memory, disk space, swap, processes (procstat), netstat**, custom app logs, Windows performance counters and event logs; on EC2 and **on-prem**; also StatsD/collectd; can emit to CloudWatch, X-Ray (OTel), and Amazon Managed Service for Prometheus (Prometheus scraping on EKS/ECS).
+- Collects **memory, disk space, swap, processes (procstat), netstat**, custom app logs, Windows performance counters and event logs; on EC2 and **on-prem**; also StatsD/collectd; sends metrics to CloudWatch or Amazon Managed Service for Prometheus (`metrics_destinations`), sends traces to X-Ray, and can scrape Prometheus metrics. Built on the OpenTelemetry Collector; the OpenTelemetry configuration is now AWS's recommended model.
 - Config JSON via wizard; store it in **SSM Parameter Store** (`AmazonCloudWatch-*`) and deploy with SSM (`AWS-ConfigureAWSPackage` to install `AmazonCloudWatchAgent`, `AmazonCloudWatch-ManageAgent` to apply config) — the DevOps-approved fleet method.
 - IAM: `CloudWatchAgentServerPolicy` on instance profile (or on-prem credentials profile).
-- Metrics land in `CWAgent` namespace by default; `append_dimensions` (InstanceId, ASG name) and `aggregation_dimensions`.
+- With the Classic configuration, metrics land in the `CWAgent` namespace by default; `append_dimensions` (InstanceId, ASG name) and `aggregation_dimensions`.
 
 ### CloudWatch Logs
 
 - **Log groups** (retention 1 day → 10 years or never expire; **KMS encryption** with CMK — key policy must allow `logs.<region>.amazonaws.com`), **log streams**.
-- **Log classes**: Standard vs **Infrequent Access** (cheaper ingestion, fewer features — e.g., no metric filters or subscriptions on IA in many cases; check feature list).
+- **Log classes**: Standard vs **Essentials** (formerly **Infrequent Access**): lower ingestion price only (storage and Logs Insights prices are the same); no metric filters, subscription filters, Live Tail, anomaly detection, field indexes, EMF or `GetLogEvents`/`FilterLogEvents`; Logs Insights, export to S3, KMS and data masking still work. The class can't be changed after creation.
 - Sources: agent, Lambda (automatic), ECS `awslogs`/FireLens, API Gateway execution/access logs, VPC Flow Logs, Route 53 resolver/query logs, CloudTrail, RDS log exports, EKS control plane logs, etc.
-- **Metric filters**: pattern → metric (count occurrences of `ERROR`, extract latency value with JSON pattern `{ $.latency > 1000 }`); apply only to **new** log events; default value 0 for no match option; dimensions from JSON fields.
-- **Subscription filters** (real-time stream): destinations **Kinesis Data Streams**, **Data Firehose**, **Lambda**, **OpenSearch Service** (via managed Lambda); **up to 2 subscription filters per log group**; **account-level subscription policy** for all log groups.
+- **Metric filters**: pattern → metric (count occurrences of `ERROR`, extract latency value with JSON pattern `{ $.latency > 1000 }`); apply only to **new** log events; optional default value (e.g., 0) for periods with logs but no match (not allowed together with dimensions); dimensions from JSON fields.
+- **Subscription filters** (real-time stream): destinations **Kinesis Data Streams**, **Data Firehose**, **Lambda**, an HTTPS **OTLP** endpoint (same account only), **OpenSearch Service** (via managed Lambda); **up to 5 subscription filters per log group** (Standard log class only); one **account-level subscription filter policy** per Region (all log groups or a subset chosen by selection criteria).
 - **Cross-account log delivery**: destination (Kinesis stream/Firehose) in central account + **destination access policy** allowing source accounts/org → subscription filter in source accounts points to the destination ARN. Typical: all accounts → central Kinesis → Firehose → S3 (and OpenSearch).
 - **Export to S3** (`CreateExportTask`, batch, up to 12 h delay, one active task per account, SSE-S3/KMS bucket) vs subscription (real-time).
 - **Logs Insights** query language:
@@ -59,7 +59,7 @@ fields @timestamp, @message, @logStream
 | sort errors desc
 | limit 20
 ```
-  Lambda example: `filter @type = "REPORT" | stats max(@maxMemoryUsed/1000/1000) as maxMB, avg(@duration) by bin(1h)`. Query multiple log groups (up to 50) and across accounts with cross-account observability; saved queries; field indexes for faster queries; natural-language query generation.
+  Lambda example: `filter @type = "REPORT" | stats max(@maxMemoryUsed/1000/1000) as maxMB, avg(@duration) by bin(1h)`. Query multiple log groups (up to 50 picked by name, or up to 15,000 by name prefix or "all log groups") and across accounts with cross-account observability; saved queries; field indexes for faster queries; natural-language query generation.
 - Filter pattern syntax (for metric/subscription filters and `FilterLogEvents`): terms (`ERROR`), exclusion (`ERROR -Retrying`), OR via `?ERROR ?WARN`, JSON (`{ $.eventType = "UpdateTrail" }`), space-delimited (`[ip, user, ..., status_code = 5*, bytes]`).
 - **Live Tail** for real-time viewing; **anomaly detection** on log patterns; **data protection policies** (mask PII like emails, credit cards; audit findings).
 
@@ -72,7 +72,7 @@ fields @timestamp, @message, @logStream
 
 - Encrypt: CloudWatch Logs with KMS CMK (associate at log group creation or later; `logs:AssociateKmsKey`), S3 log buckets with SSE-KMS + bucket policies (TLS-only, deny delete), CloudTrail with SSE-KMS + **log file validation**, Firehose encryption, Kinesis SSE.
 - In transit: TLS to all endpoints; VPC interface endpoints for `logs`, `monitoring` to keep traffic private.
-- IAM for collection: instance profile for agent; service roles for Flow Logs (`delivery.logs.amazonaws.com` or role for CloudWatch Logs), Firehose roles, subscription role allowing CloudWatch Logs to put to Kinesis (`logs.amazonaws.com` trust).
+- IAM for collection: instance profile for agent; Flow Logs permissions (S3 bucket policy for `delivery.logs.amazonaws.com`, or an IAM role trusting `vpc-flow-logs.amazonaws.com` for CloudWatch Logs), Firehose roles, subscription role allowing CloudWatch Logs to put to Kinesis (`logs.amazonaws.com` trust).
 - Immutable retention: S3 Object Lock, separate log archive account, restrict `logs:DeleteLogGroup` with SCP.
 
 ### Lifecycle management
@@ -89,22 +89,22 @@ fields @timestamp, @message, @logStream
 
 - States `OK`, `ALARM`, `INSUFFICIENT_DATA`; period, **evaluation periods**, **datapoints to alarm** (M of N); **missing data treatment** (`missing`, `notBreaching`, `breaching`, `ignore`); statistic/percentile; static threshold, **anomaly detection** (band of N standard deviations based on ML model of history, accounts for daily/weekly seasonality and trends; exclude anomalous periods from training), **metric math** expressions.
 - **Composite alarms**: rule expressions `ALARM(A) AND ALARM(B)`; reduce noise; **actions suppression** (e.g., suppress during deployments or when a parent alarm is firing).
-- Actions: SNS, Auto Scaling, **EC2 actions** (stop, terminate, reboot, **recover**), SSM OpsItem / Incident Manager incident, **Lambda**.
+- Actions: SNS, Auto Scaling, **EC2 actions** (stop, terminate, reboot, **recover**), SSM OpsItem / Incident Manager incident (Incident Manager is closed to new customers since 7 November 2025), **Lambda**, start a CloudWatch investigation.
 - Alarm on custom metrics same as standard; alarm on Logs metric filter metrics (e.g., `RootLoginCount >= 1`).
 - CIS-style alarms: unauthorized API calls, console sign-in without MFA, root usage, IAM policy changes, CloudTrail config changes, security group/NACL changes — implemented with **CloudTrail → CloudWatch Logs → metric filter → alarm → SNS**.
 
 ### Dashboards and visualizations
 
-- **CloudWatch dashboards**: cross-account and cross-Region widgets, automatic dashboards per service, variables, alarms widgets, Logs Insights widgets, sharing (public/SSO), **Application Signals / ServiceLens** views.
-- **Amazon QuickSight** (named **Amazon Quick Sight** in the exam guide): BI dashboards over Athena/S3/CUR/Redshift data — e.g., visualize CloudTrail or ALB logs queried by Athena, SPICE.
+- **CloudWatch dashboards**: cross-account and cross-Region widgets, automatic dashboards per service, variables, alarms widgets, Logs Insights widgets, sharing (public/SSO), **Application Signals** application map and the **X-Ray trace map** (the old ServiceLens service map now lives in the X-Ray trace map).
+- **AWS Quick Sight** (formerly Amazon QuickSight, then Amazon Quick Sight, the name the exam guide uses; renamed AWS Quick Sight in November 2026): BI dashboards over Athena/S3/CUR/Redshift data — e.g., visualize CloudTrail or ALB logs queried by Athena, SPICE.
 - **Amazon Managed Grafana**: dashboards over CloudWatch, AMP, X-Ray, OpenSearch, Athena; Identity Center auth.
 
 ### AWS X-Ray
 
 - Concepts: **trace** (request end-to-end, trace ID header `X-Amzn-Trace-Id`), **segments** (per service), **subsegments** (downstream calls), **annotations** (indexed key-value for filter expressions, e.g., `annotation.customer_tier = "gold"`), **metadata** (not indexed), **service map / trace map**, **groups** (filter expressions with their own metrics/insights), **sampling rules** (reservoir per second + fixed rate; default 1 req/s + 5%), **X-Ray Insights** (anomaly notifications).
-- Instrumentation: **ADOT/OpenTelemetry SDKs** (AWS's recommended path for new instrumentation) or X-Ray SDKs (legacy); **X-Ray daemon** or **CloudWatch agent / ADOT Collector** listening on UDP 2000.
+- Instrumentation: **ADOT/OpenTelemetry SDKs** (AWS's recommended path for new instrumentation) or X-Ray SDKs (legacy; the SDKs and the daemon are in maintenance mode since 25 February 2026, security fixes only); **X-Ray daemon** or **CloudWatch agent / ADOT Collector** listening on UDP 2000.
 - Service configs:
-  - **Lambda**: enable **active tracing** (`TracingConfig: Active`); role needs `xray:PutTraceSegments`, `xray:PutTelemetryRecords` (`AWSXRayDaemonWriteAccess`).
+  - **Lambda**: enable **active tracing** (CloudFormation `TracingConfig: Mode: Active`; SAM `Tracing: Active`); role needs `xray:PutTraceSegments`, `xray:PutTelemetryRecords` (`AWSXRayDaemonWriteAccess`).
   - **API Gateway**: enable X-Ray tracing on the stage (REST APIs).
   - **ECS**: run X-Ray daemon / ADOT collector as a **sidecar container** (port 2000/udp), task role with X-Ray write; on EC2 launch type can be a daemon service.
   - **EKS**: ADOT Collector as DaemonSet/sidecar via **ADOT add-on**; or CloudWatch Observability add-on (Application Signals).
@@ -116,19 +116,19 @@ fields @timestamp, @message, @logStream
 ### Amazon Inspector and assessments
 
 - **Inspector (v2)**: continuous, automatic — EC2 (SSM agent-based or agentless via EBS snapshots), ECR images, Lambda functions & code; **CIS benchmark assessments** for EC2 OS (on-demand/scheduled, tag-targeted); network reachability findings; risk score; findings to Security Hub + EventBridge; suppression rules; SBOM export.
-- Legacy "assessment templates" (Inspector Classic: CVE, CIS, Security best practices, Network reachability rules packages, agent-based) appear in the exam guide wording; Inspector Classic is retired — modern equivalent is continuous scanning + CIS scans.
+- Legacy "assessment templates" (Inspector Classic: CVE, CIS, Security best practices, Network reachability rules packages, agent-based) appear in the exam guide wording; Inspector Classic reached end of support on 20 May 2026, and the modern equivalent is continuous scanning + CIS scans.
 
 ### AWS Config rules (monitoring side)
 
-- Evaluate resource configs: managed rules (300+), custom Lambda rules, **custom Guard policy rules**; trigger types: **configuration changes** (resource type/tag scope) or **periodic** (1, 3, 6, 12, 24 h); compliance timeline; **conformance packs**; **aggregators** for multi-account/Region view; advanced queries (SQL over current config).
+- Evaluate resource configs: managed rules (hundreds), custom Lambda rules, **custom Guard policy rules**; trigger types: **configuration changes** (resource type/tag scope) or **periodic** (1, 3, 6, 12, 24 h); compliance timeline; **conformance packs**; **aggregators** for multi-account/Region view; advanced queries (SQL over current config).
 - Config is regional; record global resources (IAM) in one Region only to avoid duplicates.
 
 ### CloudTrail events
 
 - **Management events** (control plane, on by default 90-day **Event history**), **data events** (S3 object-level, Lambda invoke, DynamoDB item-level, etc. — opt-in, high volume; **advanced event selectors** to filter), **network activity events** (VPC endpoint API calls), **Insights events** (unusual API call rate/error rate).
 - Trails: multi-Region, **organization trail**, to S3 (+ optional CloudWatch Logs + EventBridge), SSE-KMS, **log file integrity validation** (digest files, `validate-logs` CLI).
-- **CloudTrail Lake**: event data stores, SQL queries, ingest non-AWS events, cross-account, dashboards.
-- Delivery latency ~5 minutes to S3 (typically within 15 min); EventBridge receives management events near real-time (for "AWS API Call via CloudTrail" rules).
+- **CloudTrail Lake**: event data stores, SQL queries, ingest non-AWS events, cross-account, dashboards. Closed to new customers since 31 May 2026 (existing customers continue; AWS points new users to CloudWatch).
+- Delivery to S3 averages about 5 minutes after the API call (not guaranteed); EventBridge receives management events near real-time (for "AWS API Call via CloudTrail" rules).
 - Key fields: `eventSource`, `eventName`, `userIdentity` (type, arn, `sessionContext`, `invokedBy`), `sourceIPAddress`, `errorCode`, `requestParameters`, `responseElements`, `readOnly`.
 
 ### Real-time log stream analysis
@@ -178,7 +178,7 @@ Event pattern examples:
 
 Pattern operators: prefix, suffix, `anything-but`, numeric ranges, `exists`, IP address (CIDR), `equals-ignore-case`, wildcard, `$or`.
 
-### Auto scaling capabilities across services (exam guide list)
+### Auto scaling capabilities across services (exam guide examples, plus ECS service, Aurora and Lambda)
 
 | Service | Mechanism |
 |---|---|
@@ -195,7 +195,7 @@ Pattern operators: prefix, suffix, `anything-but`, numeric ranges, `exists`, IP 
 
 - CloudWatch alarm → **SNS** (email, SMS, HTTPS, Lambda, SQS, Chatbot/Q Developer in chat apps) → humans/automation.
 - Alarm → **Lambda** action directly.
-- Alarm → **EC2 automatic recovery** (`arn:aws:automate:region:ec2:recover` on `StatusCheckFailed_System`): same instance ID, private IP, EIP, EBS, metadata on new hardware (EBS-backed instances; not for instance store). Default **simplified automatic recovery** is on for supported instances.
+- Alarm → **EC2 automatic recovery** (`arn:aws:automate:region:ec2:recover` on `StatusCheckFailed_System`): same instance ID, public/private IPs, EIP, attached EBS, metadata on new hardware (RAM is lost; alarm-based recovery supports instance store only on selected types, and that data is lost). Default **simplified automatic recovery** is on for supported instances (not for instances with instance store volumes or in an ASG).
 - Alarm → ASG scaling policy; → SSM OpsItem/Incident.
 
 ### Health checks
@@ -203,16 +203,16 @@ Pattern operators: prefix, suffix, `anything-but`, numeric ranges, `exists`, IP 
 | Health check | Details |
 |---|---|
 | **ALB/NLB target group** | Path, port, protocol, thresholds, interval (5–300 s), timeout, matcher (HTTP codes / gRPC codes) |
-| **Route 53** | HTTP/HTTPS/TCP endpoint checks from global checkers (interval 30 s or 10 s fast, failure threshold 1–10, string matching in first 5,120 bytes, latency graphs, Regions selection), **calculated** health checks (child checks AND/OR/N of M), **CloudWatch alarm** health checks (for private resources — health checkers can't reach private IPs), `EvaluateTargetHealth` on alias |
+| **Route 53** | HTTP/HTTPS/TCP endpoint checks from global checkers (interval 30 s or 10 s fast, failure threshold 1–10, string matching in first 5,120 bytes, latency graphs, Regions selection), **calculated** health checks (child checks AND/OR/N of M), **CloudWatch alarm** health checks (classic option for private resources, because public health checkers can't reach private IPs), **private endpoint** health checks from a health check source in your VPC (since November 2026, for private hosted zone records), `EvaluateTargetHealth` on alias |
 | ASG | EC2/ELB/Lattice/EBS/custom |
-| ECS container health check | `HEALTHCHECK` command in task definition (interval, retries, startPeriod) |
+| ECS container health check | `healthCheck` in the container definition (command, interval, timeout, retries, startPeriod) |
 | EKS probes | Liveness, readiness, startup |
 
 Health check gotchas: Route 53 health checkers need firewall/SG access from their IP ranges; HTTPS checks don't validate certificates; deep health checks can cause cascading failures.
 
 ### Agents on EC2
 
-- **SSM Agent**: preinstalled on many AWS AMIs; needs instance profile + endpoints; update with State Manager association `AWS-UpdateSSMAgent`; hybrid activation for on-prem.
+- **SSM Agent**: preinstalled on many AWS AMIs; needs permissions (instance profile, or Default Host Management Configuration, which needs IMDSv2) + network path/endpoints; update with State Manager association `AWS-UpdateSSMAgent`; hybrid activation for on-prem.
 - **CloudWatch agent**: install via SSM Distributor, configure via Parameter Store (see 4.1).
 - **CodeDeploy agent**: SSM Distributor / State Manager / user data.
 - **Inspector**: uses SSM agent (no separate agent in Inspector v2).
@@ -243,7 +243,7 @@ Health check gotchas: Route 53 health checkers need firewall/SG access from thei
 | Notify on pipeline failure | EventBridge rule on CodePipeline state FAILED → SNS |
 | Process new log files dropped in S3 into OpenSearch | S3 event → Lambda → OpenSearch (or OpenSearch Ingestion pipeline) |
 | Instance hardware failure recovery keeping IP | EC2 auto recovery alarm action |
-| Private endpoint health for Route 53 failover | CloudWatch alarm-based Route 53 health check |
+| Private endpoint health for Route 53 failover | Route 53 private endpoint health check (since Nov 2026), or the classic CloudWatch alarm-based health check |
 | Logs must be encrypted with our key | KMS CMK on log group (key policy for logs service principal) |
 | Remediate unencrypted S3 buckets automatically | Config rule + auto remediation SSM document |
 
@@ -255,3 +255,34 @@ Health check gotchas: Route 53 health checkers need firewall/SG access from thei
 4. X-Ray tracing for API Gateway + Lambda + DynamoDB; add annotations and a group.
 5. Athena table for CloudTrail logs with partition projection; query `errorCode = 'AccessDenied'`.
 6. Metric stream to Firehose → S3.
+
+## Sources
+
+Checked against public documentation on 29 December 2026.
+
+- Exam guide, Domain 4: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain4.html
+- CloudWatch concepts (dimensions, resolution, retention, alarm periods): https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html
+- PutMetricData API: https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricData.html
+- Embedded metric format: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html
+- Systems Manager Default Host Management Configuration: https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-default-host-management-configuration.html
+- CloudWatch agent overview: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Install-CloudWatch-Agent.html
+- CloudWatch agent configuration file: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html
+- VPC Flow Logs IAM role for CloudWatch Logs: https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-iam-role.html
+- ECS container health check (HealthCheck API): https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_HealthCheck.html
+- CloudWatch Logs log classes: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html
+- CloudWatch Logs subscriptions: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions.html
+- CloudWatch Logs quotas: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/cloudwatch_limits_cwl.html
+- Logs Insights log group selection: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Field-Indexing-Selection.html
+- Metric filters: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html
+- Alarm actions: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-actions.html
+- CloudWatch application map (replaces Service Map): https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ServiceMap.html
+- Amazon Quick is now AWS Quick: https://aws.amazon.com/about-aws/whats-new/2026/11/amazon-quick-aws-quick/
+- X-Ray SDK and daemon support timeline: https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-daemon-timeline.html
+- Lambda X-Ray tracing: https://docs.aws.amazon.com/lambda/latest/dg/services-xray.html
+- Services in full shutdown (Inspector Classic): https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html
+- CloudTrail Lake availability change: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-lake-service-availability-change.html
+- How CloudTrail works (delivery time): https://docs.aws.amazon.com/awscloudtrail/latest/userguide/how-cloudtrail-works.html
+- EC2 automatic instance recovery: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html
+- Route 53 health check values: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-creating-values.html
+- Route 53 private endpoint health checks: https://aws.amazon.com/about-aws/whats-new/2026/11/route-53-private-endpoint-health-checks/
+- Incident Manager availability change: https://docs.aws.amazon.com/incident-manager/latest/userguide/incident-manager-availability-change.html

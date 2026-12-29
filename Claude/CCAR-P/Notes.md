@@ -1,6 +1,7 @@
 # CCAR-P — Claude Certified Architect – Professional: Detailed Notes
 
 Exam guide v1.1 (effective 7 December 2026) · 70 questions (60 scored) · 120 min · pass 720/1000 · $175 · 7 domains, 39 skills.
+Source note: the v1.1 domains, weights, skill names, change list and other guide details (audience, question style) were transcribed from the official guide by community study sites (claude.termidy.com, preporato on GitHub), not read from the v1.1 guide itself. The older official v1.0 guide (July 2026) was read directly and confirms the "was" figures below. Format, scoring and fee come from the official certification FAQ.
 **Builds on CCAR-F** ([../CCAR-F/Notes.md](../CCAR-F/Notes.md)). Verified facts: [../00-Platform-Reference.md](../00-Platform-Reference.md).
 
 ## Who it's for
@@ -49,12 +50,12 @@ Judgment, not implementation: **evaluate, analyze, select, identify**. You get a
 **1.6 Deployment surface and agent runtime**
 | Factor | Points to |
 |---|---|
-| Newest features/betas first | Claude API (or Claude Platform on AWS, which uses Claude API IDs/lifecycle) |
+| Newest features/betas first | Claude API (Claude Platform on AWS uses the same model IDs and lifecycle, but check feature availability) |
 | Existing AWS commitment, IAM, VPC, Regional data routing | Amazon Bedrock (Regional endpoints for guaranteed data routing) or Claude Platform on AWS |
 | Google Cloud estate | Claude Models on Google Cloud |
 | Azure estate | Microsoft Foundry |
 | Self-run agent harness, full control | Agent SDK |
-| Managed long-running async agents, no sandbox ops | Claude Managed Agents (not ZDR-eligible unless self-hosted) |
+| Managed long-running async agents, no sandbox ops | Claude Managed Agents (not ZDR-eligible, except self-hosted Managed Agents) |
 
 ---
 
@@ -112,7 +113,7 @@ Judgment, not implementation: **evaluate, analyze, select, identify**. You get a
 **5.2 Prompt injection surface**: user input, **retrieved documents**, **tool results**, **MCP responses**, **third-party Skills/plugins**. Controls: least privilege, isolate/label untrusted content, block exfiltration channels, deterministic checks, human approval, red-teaming.
 **5.3 Risk ranking**: attack surface × impact; failure modes; quota/rate exhaustion; supply chain (third-party MCP servers, skills, packages).
 **5.4 Human-in-the-loop**: gate actions that can't be undone (payments, deletions, external communications, production deploys).
-**5.5 Architectural controls for compliance**: **zero data retention** (check feature/model eligibility; some newest models require 30-day retention; Managed Agents aren't ZDR-eligible), **data residency** (Regional endpoints / surface choice), **tenant isolation** (separate indexes, keys, memory scopes), **audit logging**, access controls, encryption. Pick the control that **produces evidence** for the obligation.
+**5.5 Architectural controls for compliance**: **zero data retention** (check feature/model eligibility; some newest models require 30-day retention; Managed Agents aren't ZDR-eligible unless self-hosted), **data residency** (`inference_geo` on the Claude API, Regional endpoints, surface choice), **tenant isolation** (separate indexes, keys, memory scopes), **audit logging**, access controls, encryption. Pick the control that **produces evidence** for the obligation.
 **5.6 Bias**: trace a quality gap between groups to its source (data, retrieval coverage, prompt, eval set) and pick the matching fix.
 
 ---
@@ -139,3 +140,26 @@ Judgment, not implementation: **evaluate, analyze, select, identify**. You get a
 3. Know surface differences (Claude API vs Claude Platform on AWS vs Bedrock vs Google Cloud vs Foundry) and data-retention eligibility.
 4. Write one ADR, one handoff package and one risk register for a sample Claude solution.
 5. Study plan: ~6 weeks — Integration (2 weeks), Design + Governance (2 weeks), Evaluation + Models (1 week), Domains 6–7 + practice (1 week).
+
+## Sources
+Checked against public documentation on 29 December 2026.
+- Certification FAQ: https://anthropic-partners.skilljar.com/page/faq-certifications
+- Official CCAR-P exam guide v1.0, July 2026 (older version: 63 items, old weights, GDPR/HIPAA/FedRAMP named): https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542810/Claude+Certified+Architect+%E2%80%93+Professional+Exam+Guide.pdf
+- Models overview (surfaces, IDs, lifecycles, Bedrock regional endpoints): https://platform.claude.com/docs/en/about-claude/models/overview
+- Pricing (data residency, inference_geo): https://platform.claude.com/docs/en/about-claude/pricing
+- API and data retention (ZDR, 30-day covered models): https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
+- Managed Agents overview: https://platform.claude.com/docs/en/managed-agents/overview
+- Rate limits: https://platform.claude.com/docs/en/api/rate-limits
+- Prompt caching: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+- Effort: https://platform.claude.com/docs/en/build-with-claude/effort
+- Context editing: https://platform.claude.com/docs/en/build-with-claude/context-editing
+- Compaction: https://platform.claude.com/docs/en/build-with-claude/compaction
+- Memory tool: https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool
+- Developer API keys: https://platform.claude.com/docs/en/manage-claude/api-keys
+- Claude Code plugins: https://code.claude.com/docs/en/plugins
+- Claude Code permissions: https://code.claude.com/docs/en/permissions
+- Building effective agents: https://www.anthropic.com/engineering/building-effective-agents
+- Contextual retrieval: https://www.anthropic.com/news/contextual-retrieval
+- Community transcription of the v1.1 guide (claude.termidy.com): https://claude.termidy.com/ccar-p/
+- Community study guide, skill list (claude.termidy.com): https://claude.termidy.com/learn/ccar-p/
+- Community study guides (preporato on GitHub): https://github.com/preporato/claude-certification-guide

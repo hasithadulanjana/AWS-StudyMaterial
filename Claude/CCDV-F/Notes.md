@@ -1,6 +1,7 @@
 # CCDV-F — Claude Certified Developer – Foundations: Detailed Notes
 
 Exam guide v1.1 (effective 7 December 2026) · 70 questions (60 scored) · 120 min · pass 720/1000 · $125 · 8 domains, 24 skills.
+Source note: the domains, weights, skill names and other v1.1 guide details (audience, question style) were transcribed from the official guide by community study sites (claude.termidy.com, preporato on GitHub), not read from the guide itself. Format, scoring and fee come from the official certification FAQ.
 Technical facts are verified in [../00-Platform-Reference.md](../00-Platform-Reference.md). Quick version: [Shorts.md](Shorts.md).
 
 ## Who the exam is for
@@ -47,7 +48,7 @@ Workflow patterns:
 |---|---|
 | Messages API + your own loop | Full control, custom tools, simple agents |
 | **Claude Agent SDK** in your infrastructure | You want Claude Code's harness (tools, hooks, subagents, permissions, MCP) inside your app or CI |
-| **Claude Managed Agents** | Long-running or asynchronous tasks, you don't want to operate sandboxes; cloud or self-hosted sandbox environments; scheduled runs. Note: stateful, not ZDR-eligible |
+| **Claude Managed Agents** | Long-running or asynchronous tasks, you don't want to operate sandboxes; cloud or self-hosted sandbox environments; scheduled runs. Note: stateful, not ZDR-eligible (except self-hosted Managed Agents) |
 
 ### Skill 1.2 Agent SDK construction and hooks
 - Agent loop: send messages → if `stop_reason == "tool_use"`, run each requested tool, append the assistant message and a user message with all `tool_result` blocks → call again → stop on `end_turn` (or limits).
@@ -65,7 +66,7 @@ Read the trace and name the failure:
 | Agent calls the same tool repeatedly with the same input | Tool error message isn't actionable, or result is ambiguous | Return `is_error: true` with what to change; improve the result format |
 | Agent picks the wrong tool | Overlapping or vague tool descriptions | Make descriptions distinct; say when *not* to use each |
 | Agent stops early mid-task | `max_tokens` too low or turn limit | Raise limits; check `stop_reason` |
-| Subagent produces irrelevant work | Didn't get needed context (subagents don't see parent history) | Pass full task context and output format |
+| Subagent produces irrelevant work | Didn't get needed context (subagents other than forks don't see parent history) | Pass full task context and output format |
 | Agent "says" it did something it didn't | Loop trusting text instead of tool results | Verify via tool results; add verification step |
 | Endless loop | No exit criteria | Turn/budget limits, explicit success criteria |
 | Costs explode | Large tool outputs re-sent every turn | Trim outputs, context editing, caching |
@@ -75,16 +76,16 @@ Read the trace and name the failure:
 ## Domain 2 — Applications and Integration (20%, largest)
 
 ### Skill 2.1 Messages API mechanics
-- Required: `model`, `max_tokens`, `messages`. Messages alternate user/assistant; `system` is top level, not a message.
+- Required: `model`, `max_tokens`, `messages`. Messages alternate user/assistant; `system` is a top-level field (supported models also accept a mid-conversation `"role": "system"` message).
 - Content blocks: `text`, `image`, `document` (PDF, with citations), `tool_use`, `tool_result`, `thinking`.
 - **Prefill is rejected on Claude 4.6+**; get formatting from structured outputs or instructions.
 - `max_tokens` is a hard cap on thinking + response. Set it high for `high`/`xhigh` effort.
 - `usage` fields: `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`.
-- Stop reasons (know all): `end_turn`, `max_tokens`, `stop_sequence`, `tool_use`, `pause_turn`, `refusal`, `model_context_window_exceeded`, `server_timeout`, `schema_enforcement_failed`.
+- Stop reasons (know all): `end_turn`, `max_tokens`, `stop_sequence`, `tool_use`, `pause_turn`, `refusal`, `model_context_window_exceeded`, `server_timeout` (beta Resumable Messages only), `schema_enforcement_failed` (models later than Claude 5.5).
 
 ### Skill 2.2 Application boundary and surface behavior
 - Where Claude sits in the app: backend service calling the API; the client never holds the API key.
-- **Surface differences:** Claude API vs Claude Platform on AWS vs Amazon Bedrock vs Claude Models on Google Cloud vs Microsoft Foundry — model IDs differ (Bedrock uses `global.anthropic.…`), feature and beta availability differ, lifecycles differ, auth differs (IAM vs API key). Code that works on the Claude API can fail on another surface if it uses a beta feature that surface lacks.
+- **Surface differences:** Claude API vs Claude Platform on AWS vs Amazon Bedrock vs Claude Models on Google Cloud vs Microsoft Foundry — model IDs can differ (Bedrock uses IDs like `global.anthropic.claude-opus-5-6`; the other surfaces use Claude API IDs), feature and beta availability differ, lifecycles can differ (Bedrock and the Google-managed Google Cloud option set their own dates), auth differs (IAM vs API key). Code that works on the Claude API can fail on another surface if it uses a beta feature that surface lacks.
 - Claude Code surfaces (CLI, desktop, IDE, web, mobile) share settings concepts but differ in what's available (e.g., cloud sessions ignore some settings).
 
 ### Skill 2.3 Configuration and SDLC integration
@@ -96,10 +97,10 @@ Read the trace and name the failure:
 
 ### Skill 2.4 Integration resilience
 - **Streaming:** handle `message_start` → `content_block_start/delta/stop` → `message_delta` (final `stop_reason`, usage) → `message_stop`. Handle `error` events mid-stream (e.g., overloaded) and partial output.
-- **Error classes:** retry 429/500/504/529 with **exponential backoff + jitter**, honor `retry-after`; do **not** retry 400/401/403/404/413; note that a spend-cap 429 has no `retry-after` and won't clear.
+- **Error classes:** retry 429/500/504/529 with **exponential backoff + jitter**, honor `retry-after` and `x-should-retry`; do **not** retry 400/401/403/404/413; note that a spend-cap 429 has no `retry-after` and keeps failing until access resumes.
 - Use idempotent operations around tool side effects so retries don't double-execute.
 - **Files API** for large or repeated documents: upload once, reference by `file_id`; avoids re-sending base64 on every call and hitting 413.
-- Timeouts: stream long responses; Resumable Messages for very long requests.
+- Timeouts: stream long responses; Resumable Messages (beta) for very long requests.
 
 ---
 
@@ -107,14 +108,14 @@ Read the trace and name the failure:
 
 ### Skill 3.1 Operating Claude Code
 - Sessions, `/clear`, `/compact`, `--continue`, `--resume`, `/context` to see what's using context.
-- **Permission modes:** `default`, `acceptEdits`, `plan`, `auto`, `dontAsk` (CI: deny anything not pre-approved), `bypassPermissions` (containers only). Deny rules always win.
-- **Plan mode** for large/unfamiliar changes: Claude explores read-only and proposes a plan for approval.
+- **Permission modes:** `default` (labelled Manual in the UI), `acceptEdits`, `plan`, `auto`, `dontAsk` (CI: deny anything not pre-approved), `bypassPermissions` (containers only). Deny rules always win.
+- **Plan mode** for large/unfamiliar changes: Claude explores and proposes a plan for approval; file edits wait for your approval (shell commands used to explore can still run).
 - Headless: `claude -p`, `--output-format json|stream-json`, `--json-schema`, `--allowedTools`, `--permission-mode dontAsk`, `--max-turns`, `--max-budget-usd`.
 - Enterprise IT: proxies/LLM gateways, cloud provider auth (Bedrock, Google Cloud), managed settings.
 
 ### Skill 3.2 Customization and extension
 - **CLAUDE.md** levels: managed → user `~/.claude/CLAUDE.md` → project `./CLAUDE.md` → local `CLAUDE.local.md`; `.claude/rules/` with path scoping; `@imports`. It's context, not enforcement.
-- **Settings precedence:** managed → `--settings` → `.claude/settings.local.json` → `.claude/settings.json` → `~/.claude/settings.json`; lists merge.
+- **Settings precedence:** managed → `--settings` → `.claude/settings.local.json` → `.claude/settings.json` → `~/.claude/settings.json`; most lists merge.
 - **Skills** (`.claude/skills/<name>/SKILL.md`): custom commands are now skills; `description` drives auto-invocation; `allowed-tools`, `context: fork`, `disable-model-invocation`.
 - **Subagents** (`.claude/agents/*.md`): own context, tools, model.
 - **Hooks** (PreToolUse exit 2 blocks).
@@ -143,7 +144,7 @@ Read the trace and name the failure:
 
 ### Skill 5.1 Generation mechanics and model options
 - **Adaptive thinking** + **effort** (`low`/`medium`/`high`/`xhigh`/`max`) control reasoning depth, cost and latency. Manual `budget_tokens` thinking is gone on 4.7+.
-- `max_tokens` caps output (incl. thinking); `stop_sequences`; temperature (less relevant with thinking).
+- `max_tokens` caps output (incl. thinking); `stop_sequences`; `temperature`/`top_p`/`top_k` return 400 in API version `2026-10-21` (with `2023-06-01`, 4.7+ models allow only fixed values).
 - Context window 1M on current models; long context costs tokens and latency.
 
 ### Skill 5.2 Model tier selection and release planning
@@ -164,7 +165,7 @@ Read a usage report and find where spend goes:
 | Output much longer than needed | Lower effort, tighter instructions, lower `max_tokens` |
 | Expensive model for simple classification | Route to Haiku/Sonnet |
 
-**Caching mechanics:** up to 4 breakpoints, order tools → system → messages, 5-min (1.25× write) or 1-hour (2× write) TTL, reads ~0.1×, 20-block lookback, model-specific minimum length (512 tokens on current models), "layered and rolling" breakpoints (one on stable tools/system, one rolling at the end of the conversation).
+**Caching mechanics:** up to 4 breakpoints, order tools → system → messages, 5-min (1.25× write) or 1-hour (2× write) TTL, reads 0.1× base input on most models (0.05× on Opus/Sonnet 5.5–5.6, 0.025× on Fable 5.1–5.2), 20-block lookback, model-specific minimum length (512 tokens on current models), "layered and rolling" breakpoints (one on stable tools/system, one rolling at the end of the conversation).
 
 ---
 
@@ -209,7 +210,7 @@ Read a usage report and find where spend goes:
 ### Skill 7.3 API key and credential handling
 - Never embed keys in client, mobile or front-end code; **proxy through your server**.
 - Store keys in a secrets manager; rotate; use expiring keys.
-- **Workspace-scoped keys** for apps (separate workspaces per environment with spend limits); **Admin API keys** only for organization administration.
+- **Workspace-scoped keys** for apps (separate workspaces per environment with spend limits; in current docs this is a service account or personal key scoped to one workspace, and unlinked "workspace keys" are legacy); **Admin API keys** only for organization administration.
 - MCP configs reference secrets via `${ENV_VAR}`, never literal values in committed files.
 
 ---
@@ -248,3 +249,26 @@ Read a usage report and find where spend goes:
 
 ## Hands-on project (covers every domain)
 A support assistant that: uses 2–3 custom tools with good descriptions · streams responses and handles every event · retries 429/529 with backoff and stops on 400 · caches the system prompt and tools (verify `cache_read_input_tokens`) · returns strict JSON for ticket classification · answers from a docs folder with citations and "not found" · has a 20-case golden set and an LLM judge calibrated against your labels · blocks a destructive tool call with a hook · exposes the ticket lookup as an MCP server used from Claude Code.
+
+## Sources
+Checked against public documentation on 29 December 2026.
+- Certification FAQ: https://anthropic-partners.skilljar.com/page/faq-certifications
+- Official CCDV-F exam guide v1.0, July 2026 (older version, used only for unchanged content): https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542875/Claude+Certified+Developer+%E2%80%93+Foundations+Exam+Guide.pdf
+- Models overview: https://platform.claude.com/docs/en/about-claude/models/overview
+- Pricing (cache multipliers): https://platform.claude.com/docs/en/about-claude/pricing
+- Prompt caching: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+- Stop reasons: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+- API errors and retries: https://platform.claude.com/docs/en/api/errors
+- Working with messages (system role, prefill, sampling parameters): https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+- Effort: https://platform.claude.com/docs/en/build-with-claude/effort
+- Define tools (forced tool use, input_examples): https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+- Structured outputs: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+- Developer API keys: https://platform.claude.com/docs/en/manage-claude/api-keys
+- Managed Agents overview: https://platform.claude.com/docs/en/managed-agents/overview
+- Claude Code CLI reference: https://code.claude.com/docs/en/cli-reference
+- Claude Code permission modes: https://code.claude.com/docs/en/permission-modes
+- Claude Code settings precedence: https://code.claude.com/docs/en/settings
+- Agent SDK subagents: https://code.claude.com/docs/en/agent-sdk/subagents
+- MCP transports: https://modelcontextprotocol.io/specification/latest/basic/transports
+- Community transcription of the v1.1 guide (claude.termidy.com): https://claude.termidy.com/ccdv-f/
+- Community study guides (preporato on GitHub): https://github.com/preporato/claude-certification-guide

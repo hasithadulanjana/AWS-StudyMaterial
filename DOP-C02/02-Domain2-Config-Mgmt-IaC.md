@@ -1,6 +1,6 @@
 # DOP-C02 Domain 2 — Configuration Management and IaC (17%)
 
-Tasks: 2.1 define cloud infrastructure and reusable components, 2.2 automate account creation/onboarding/security in multi-account and multi-Region, 2.3 automate complex tasks in large environments.
+Tasks: 2.1 Define cloud infrastructure and reusable components to provision and manage systems throughout their lifecycle. 2.2 Deploy automation to create, onboard, and secure AWS accounts in a multi-account or multi-Region environment. 2.3 Design and build automated solutions for complex tasks and large-scale environments.
 
 ---
 
@@ -39,9 +39,9 @@ Pseudo parameters: `AWS::AccountId`, `AWS::Region`, `AWS::StackName`, `AWS::Stac
 |---|---|
 | `DependsOn` | Explicit ordering (e.g., EC2 instance after IGW attachment for public IP) |
 | `DeletionPolicy` | `Delete` (default for most), `Retain`, `Snapshot` (EBS, RDS, ElastiCache, Redshift, Neptune, DocumentDB), `RetainExceptOnCreate` |
-| `UpdateReplacePolicy` | Same options, applies when an update **replaces** the resource |
-| `CreationPolicy` | Wait for success signals: `ResourceSignal: {Count: 3, Timeout: PT15M}` (EC2, ASG), `AutoScalingCreationPolicy: {MinSuccessfulInstancesPercent}`; for AppStream fleets too |
-| `UpdatePolicy` | ASG: `AutoScalingRollingUpdate` (MaxBatchSize, MinInstancesInService, PauseTime, WaitOnResourceSignals, SuspendProcesses), `AutoScalingReplacingUpdate` (`WillReplace: true` → new ASG, roll back easily), `AutoScalingScheduledAction` (`IgnoreUnmodifiedGroupSizeProperties`), `AutoScalingInstanceRefresh` (newer — triggers an ASG instance refresh when specific properties change); Lambda alias `CodeDeployLambdaAliasUpdate`; ElastiCache/OpenSearch `EnableVersionUpgrade` |
+| `UpdateReplacePolicy` | `Delete`, `Retain`, `Snapshot` (no `RetainExceptOnCreate`); applies when an update **replaces** the resource |
+| `CreationPolicy` | Wait for success signals: `ResourceSignal: {Count: 3, Timeout: PT15M}` (EC2, ASG), `AutoScalingCreationPolicy: {MinSuccessfulInstancesPercent}`; for WorkSpaces Applications (formerly AppStream 2.0) fleets too |
+| `UpdatePolicy` | ASG: `AutoScalingRollingUpdate` (MaxBatchSize, MinInstancesInService, PauseTime, WaitOnResourceSignals, SuspendProcesses), `AutoScalingReplacingUpdate` (`WillReplace: true` → new ASG, roll back easily), `AutoScalingScheduledAction` (`IgnoreUnmodifiedGroupSizeProperties`), `AutoScalingInstanceRefresh` (newer — triggers an ASG instance refresh when specific properties change); Lambda alias `CodeDeployLambdaAliasUpdate`; ElastiCache replication group `UseOnlineResharding`; OpenSearch domain `EnableVersionUpgrade` |
 | `Condition` | Create resource only if condition true |
 | `Metadata` | `AWS::CloudFormation::Init` for cfn-init |
 
@@ -62,7 +62,7 @@ yum update -y aws-cfn-bootstrap
 /opt/aws/bin/cfn-signal -e $? --stack ${AWS::StackName} --resource WebServer --region ${AWS::Region}
 ```
 
-Troubleshooting: stack fails with "Received 0 SUCCESS signals out of 1" / timeout → instance couldn't reach CloudFormation endpoint (no internet/NAT/VPC endpoint), cfn-init error (check `/var/log/cfn-init.log`, `/var/log/cfn-init-cmd.log`, `/var/log/cloud-init-output.log`), wrong resource logical ID in cfn-signal, or timeout too short. Use **`--disable-rollback` / "Preserve successfully provisioned resources"** to log in and debug.
+Troubleshooting: stack fails with "Failed to receive 1 resource signal(s) within the specified duration" (ASGs can also report "Received 0 SUCCESS signal(s) out of 1") / timeout → instance couldn't reach CloudFormation endpoint (no internet/NAT/VPC endpoint), cfn-init error (check `/var/log/cfn-init.log`, `/var/log/cfn-init-cmd.log`, `/var/log/cloud-init-output.log`), wrong resource logical ID in cfn-signal, or timeout too short. Use **`--disable-rollback` / "Preserve successfully provisioned resources"** to log in and debug.
 
 **WaitCondition** + **WaitConditionHandle**: legacy way to wait for external signals (e.g., on-prem process); prefer CreationPolicy for EC2/ASG.
 
@@ -78,7 +78,7 @@ Troubleshooting: stack fails with "Received 0 SUCCESS signals out of 1" / timeou
 ### Stack operations
 
 - **Change sets**: preview adds/modifies/removes and **replacement** (True/Conditional/False); execute or delete. Use in pipelines for manual approval before execute.
-- **Rollback**: on failure stack rolls back; `UPDATE_ROLLBACK_FAILED` → fix cause (e.g., resource changed outside CFN, missing permissions) and **`ContinueUpdateRollback`** (optionally `--resources-to-skip`). `CREATE_FAILED` with rollback disabled → fix and retry or delete. **Rollback triggers**: CloudWatch alarms monitored during and up to 180 minutes after an update.
+- **Rollback**: on failure stack rolls back; `UPDATE_ROLLBACK_FAILED` → fix cause (e.g., resource changed outside CFN, missing permissions) and **`ContinueUpdateRollback`** (optionally `--resources-to-skip`). `CREATE_FAILED` with rollback disabled → fix and retry or delete. **Rollback triggers**: CloudWatch alarms monitored during a create or update and for up to 180 minutes after it.
 - **Stack policy**: JSON that denies `Update:Replace`/`Update:Delete`/`Update:*` on specific resources (e.g., production DB); override temporarily during an update.
 - **Termination protection**; **service role** (CloudFormation assumes it for operations — lets users deploy without having direct resource permissions; users need `iam:PassRole`).
 - **Drift detection**: compares actual config to template for supported resources/properties (only properties defined in the template); status `DRIFTED`/`IN_SYNC`; fix by updating template or reverting resource; resource **import** to bring existing resources into a stack (needs `DeletionPolicy`); **IaC generator** scans account and generates templates.
@@ -93,7 +93,7 @@ Troubleshooting: stack fails with "Received 0 SUCCESS signals out of 1" / timeou
 - Deploy one template to many **accounts × Regions** (stack instances).
 - **Permission models**: self-managed (admin role + execution role you create) vs **service-managed** (Organizations, deploy to **OUs**, **automatic deployment** to new accounts, **delegated administrator** account).
 - **Operation preferences**: `MaxConcurrentCount/Percentage`, `FailureToleranceCount/Percentage`, `RegionConcurrencyType` (SEQUENTIAL/PARALLEL), `RegionOrder`, concurrency mode (STRICT_FAILURE_TOLERANCE vs SOFT_FAILURE_TOLERANCE).
-- **Parameter overrides** per account/Region; **managed execution** (queue non-conflicting operations); drift detection across instances; `--retain-stacks` when removing instances.
+- **Parameter overrides** per account/Region; **managed execution** (run non-conflicting operations concurrently, queue conflicting ones); drift detection across instances; `--retain-stacks` when removing instances.
 - Gotchas: global resources (IAM roles with fixed names) deployed to multiple Regions in the same account collide → deploy IAM in one Region only or include Region in names; failure tolerance 0 cancels remaining instances after one failure.
 
 ### AWS CDK
@@ -140,9 +140,9 @@ Troubleshooting: stack fails with "Received 0 SUCCESS signals out of 1" / timeou
 
 ### Creating and enrolling accounts
 
-- **Control Tower Account Factory** (console/Service Catalog API) → baseline (CloudTrail, Config, IAM Identity Center access, guardrails/controls) applied automatically.
+- **Control Tower Account Factory** (console/Service Catalog API) → OU baseline and controls applied automatically (CloudTrail, Config, IAM Identity Center access where those integrations are enabled; landing zone 4.0 makes them optional).
 - **Account Factory for Terraform (AFT)**: Git-driven account requests + global/account customizations pipelines.
-- **Customizations for Control Tower (CfCT)**: manifest + CloudFormation/SCPs deployed via StackSets on lifecycle events (`CreateManagedAccount`).
+- **Customizations for Control Tower (CfCT)**: manifest + CloudFormation (deployed via StackSets) and SCPs/RCPs, run by a pipeline and on lifecycle events (e.g., `CreateManagedAccount`).
 - **Organizations API** `CreateAccount` → `OrganizationAccountAccessRole` created in new account for admin access from management account; automate further setup with EventBridge on `CreateAccountResult` + StackSets service-managed auto-deployment.
 - Enroll existing accounts into Control Tower (needs `AWSControlTowerExecution` role).
 - **Quota request templates** in Service Quotas to auto-request quotas for new accounts.
@@ -150,7 +150,7 @@ Troubleshooting: stack fails with "Received 0 SUCCESS signals out of 1" / timeou
 ### IAM for multi-account
 
 - **SCPs**: guardrails (deny leaving org, deny disabling CloudTrail/Config/GuardDuty, deny unapproved Regions, deny root, require tags, protect security roles from modification: `ArnNotLike aws:PrincipalArn arn:aws:iam::*:role/SecurityAdmin`).
-- SCP facts: never grant; don't apply to management account or service-linked roles; affect root user of member accounts; max 5 SCPs per node; inheritance.
+- SCP facts: never grant; don't apply to management account or service-linked roles; affect root user of member accounts; max 10 SCPs per node (raised from 5 in May 2026; RCPs still 5); inheritance.
 - **Cross-account roles**: hub roles in security/tooling accounts assume spoke roles (deployed via StackSets) for automation.
 - **IAM Identity Center** for humans; permission sets per job role.
 - **RCPs** for resource-side perimeter.
@@ -175,7 +175,7 @@ Troubleshooting: stack fails with "Received 0 SUCCESS signals out of 1" / timeou
 
 ### AWS Systems Manager — the big one
 
-**Managed nodes** require: SSM Agent (preinstalled on Amazon Linux, Ubuntu, Windows AMIs from AWS), an **instance profile** with `AmazonSSMManagedInstanceCore` (or **Default Host Management Configuration** to grant it org-wide without instance profiles), network path to `ssm`, `ssmmessages`, `ec2messages` endpoints (NAT or **VPC interface endpoints**). On-prem: **hybrid activation** (activation code + ID) → `mi-` IDs.
+**Managed nodes** require: SSM Agent (preinstalled on Amazon Linux, Ubuntu, Windows AMIs from AWS), an **instance profile** with `AmazonSSMManagedInstanceCore` (or **Default Host Management Configuration**, an account- and Region-level setting that needs no instance profile; Quick Setup can turn it on across the org), network path to `ssm`, `ssmmessages`, `ec2messages` endpoints (NAT or **VPC interface endpoints**). On-prem: **hybrid activation** (activation code + ID) → `mi-` IDs.
 
 | Capability | Key facts |
 |---|---|
@@ -184,13 +184,13 @@ Troubleshooting: stack fails with "Received 0 SUCCESS signals out of 1" / timeou
 | **Patch Manager** | **Patch baselines** (predefined `AWS-*DefaultPatchBaseline` or custom: auto-approve after N days, classification/severity filters, approved/rejected lists, include non-security), **patch groups** (tag `Patch Group`) or **patch policies** (Quick Setup, org-wide, multiple Regions), `AWS-RunPatchBaseline` with `Scan` or `Install` (reboot options), **maintenance windows** with targets, tasks, concurrency and error thresholds; compliance data → Config/Security Hub |
 | **Maintenance Windows** | Schedule (cron/rate), duration, cutoff; tasks: Run Command, Automation, Lambda, Step Functions |
 | **Run Command** | Execute documents (`AWS-RunShellScript`, `AWS-RunPowerShellScript`) with **rate control** (concurrency, error threshold), output to S3/CloudWatch, SNS notifications |
-| **Automation** | Runbooks (YAML/JSON) with steps (`aws:executeAwsApi`, `aws:executeScript`, `aws:runCommand`, `aws:approve`, `aws:branch`, `aws:createImage`, `aws:waitForAwsResourceProperty`, `aws:invokeLambdaFunction`); multi-account/Region execution; triggers from EventBridge, Config remediation, alarms; e.g., `AWS-UpdateLinuxAmi`, `AWS-StopEC2Instance`, `AWSConfigRemediation-*` |
+| **Automation** | Runbooks (YAML/JSON) with steps (`aws:executeAwsApi`, `aws:executeScript`, `aws:runCommand`, `aws:approve`, `aws:branch`, `aws:createImage`, `aws:waitForAwsResourceProperty`, `aws:invokeLambdaFunction`); multi-account/Region execution; triggers from EventBridge, Config remediation, alarms (via EventBridge); e.g., `AWS-UpdateLinuxAmi`, `AWS-StopEC2Instance`, `AWSConfigRemediation-*` |
 | **Session Manager** | Shell/RDP/port forwarding without SSH keys, bastions or inbound ports; IAM-controlled; logging to S3/CloudWatch Logs; KMS encryption of session data; replaces bastion hosts |
-| **Parameter Store** | String/StringList/SecureString, hierarchies `/app/prod/db`, versions & labels, standard vs advanced tiers (policies: expiration, no-change notification), public parameters (latest AMI IDs), EventBridge change events |
+| **Parameter Store** | String/StringList/SecureString, hierarchies `/app/prod/db`, versions & labels, standard vs advanced tiers (policies, advanced only: Expiration, ExpirationNotification, NoChangeNotification), public parameters (latest AMI IDs), EventBridge change events |
 | **Distributor** | Package and install software (e.g., CloudWatch agent, CodeDeploy agent, third-party) |
 | **OpsCenter** | OpsItems from CloudWatch alarms, Config, EventBridge, Security Hub; run runbooks from OpsItem |
-| **Explorer** | Aggregated operational dashboard across accounts/Regions |
-| **Change Manager / Change Calendar** | Change requests with approvals; calendar blocks automation in freeze periods |
+| **Explorer** | Aggregated operational dashboard across accounts/Regions (the dashboard leaves the console on 31 Dec 2026; OpsData stays available through resource data sync and `GetOpsSummary`) |
+| **Change Manager / Change Calendar** | Change requests with approvals (Change Manager closed to new customers since 7 Nov 2025); calendar blocks automation in freeze periods |
 | **Fleet Manager** | GUI for managing nodes |
 | **Quick Setup** | Org-wide configs (host management, patch policies, DHMC, Config recording, etc.) |
 
@@ -241,3 +241,34 @@ Troubleshooting: stack fails with "Received 0 SUCCESS signals out of 1" / timeou
 3. StackSet (service-managed) deploying an IAM role and Config rule to an OU with auto-deployment.
 4. SSM: patch baseline + maintenance window; State Manager association installing CloudWatch agent from a Parameter Store config.
 5. Service Catalog portfolio with a launch constraint shared to another account.
+
+## Sources
+
+Checked against public documentation on 29 December 2026.
+
+- Exam guide, Domain 2: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain2.html
+- Exam guide, domain weightings: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02.html
+- CloudFormation template sections: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-anatomy.html
+- DeletionPolicy: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html
+- UpdateReplacePolicy: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatereplacepolicy.html
+- CreationPolicy: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-creationpolicy.html
+- UpdatePolicy: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatepolicy.html
+- AWS::CloudFormation::Init: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-init.html
+- cfn-hup: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-hup.html
+- Failed resource signal troubleshooting: https://repost.aws/knowledge-center/cloudformation-failed-signal
+- Custom resource and ServiceTimeout: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudformation-customresource.html
+- Rollback triggers (RollbackConfiguration): https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_RollbackConfiguration.html
+- CloudFormation quotas: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html
+- StackSet operation preferences: https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_StackSetOperationPreferences.html
+- StackSet managed execution: https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ManagedExecution.html
+- CDK bootstrap command: https://docs.aws.amazon.com/cdk/v2/guide/ref-cli-cmd-bootstrap.html
+- Control Tower landing zone 4.0 changes: https://docs.aws.amazon.com/controltower/latest/userguide/key-changes-lz-v4.html
+- CfCT architecture: https://docs.aws.amazon.com/controltower/latest/userguide/architecture.html
+- Organizations quotas: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_reference_limits.html
+- SCP quota increase: https://aws.amazon.com/about-aws/whats-new/2026/05/aws-organizations-increased-scp-quotas/
+- Default Host Management Configuration: https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-default-host-management-configuration.html
+- Parameter Store policies: https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-policies.html
+- CloudWatch alarm actions: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html
+- Change Manager availability change: https://docs.aws.amazon.com/systems-manager/latest/userguide/change-manager-availability-change.html
+- Changes to Systems Manager Explorer: https://docs.aws.amazon.com/systems-manager/latest/userguide/changes-to-explorer.html
+- WorkSpaces Applications (formerly AppStream 2.0): https://aws.amazon.com/workspaces/applications/

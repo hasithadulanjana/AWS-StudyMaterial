@@ -4,7 +4,7 @@ Exam guide tasks: 3.1 pricing models, 3.2 data transfer and network cost, 3.3 co
 
 ---
 
-## Task 3.1 — Architectures based on AWS pricing models
+## Task 3.1 — Design architectures based on AWS pricing models
 
 ### 3.1.1 Purchase options
 
@@ -16,12 +16,12 @@ Exam guide tasks: 3.1 pricing models, 3.2 data transfer and network cost, 3.3 co
 | **Standard Reserved Instances** | up to ~72% | 1 or 3 yr | Can modify AZ/size (Linux, regional RIs); sell on RI Marketplace | Stable, predictable instance usage |
 | **Convertible RIs** | up to ~66% | 1 or 3 yr | Exchange for other families/OS | Long-term but evolving |
 | **RDS / ElastiCache / OpenSearch / Redshift reserved nodes** | varies | 1 or 3 yr | Size flexibility within family for some engines | Steady databases (where Database Savings Plans don't fit) |
-| **Database Savings Plans** (Dec 2025) | up to 35% | $/hour, **1-year**, no upfront | Applies across Aurora, RDS, DynamoDB, ElastiCache, DocumentDB, Neptune, Keyspaces, Timestream, DMS (and more) regardless of engine/family/size/Region — https://aws.amazon.com/about-aws/whats-new/2025/12/database-savings-plans-savings/ | Steady DB spend that may change engine or move to serverless |
+| **Database Savings Plans** (Dec 2025) | up to 35% | $/hour, **1-year**, no upfront | Applies across Aurora, RDS, DynamoDB, ElastiCache, DocumentDB, Neptune, Keyspaces, Timestream, DMS and OpenSearch Service regardless of engine/family/size/Region, for Generation 7+ instances and serverless (ElastiCache: Valkey only) — https://aws.amazon.com/about-aws/whats-new/2025/12/database-savings-plans-savings/ | Steady DB spend that may change engine or move to serverless |
 | **SageMaker Savings Plans** | up to ~64% | 1 or 3 yr | SageMaker AI instance usage | Steady ML |
 | **Spot Instances** | up to 90% | None; 2-minute interruption notice (plus rebalance recommendations) | — | Fault-tolerant, stateless, batch, CI, big data task nodes, containers |
-| **On-Demand Capacity Reservations (ODCR)** | 0% (unless paired with RI/SP) | None (or future-dated) | Specific AZ | **Guaranteed capacity** for DR/events; combine with Savings Plans for discount |
+| **On-Demand Capacity Reservations (ODCR)** | 0% (unless paired with RI/SP) | None (future-dated reservations need a minimum commitment duration) | Specific AZ | **Guaranteed capacity** for DR/events; combine with Savings Plans for discount |
 | **Capacity Blocks for ML** | — | Reserve GPU instances for a future window | — | Short-term GPU training/inference capacity |
-| **DynamoDB reserved capacity / provisioned capacity** | large on steady RCU/WCU | 1 or 3 yr | — | Predictable DynamoDB |
+| **DynamoDB reserved capacity / provisioned capacity** | large on steady RCU/WCU | 1 yr (3 yr in select Regions) | — | Predictable DynamoDB |
 
 Rules of thumb:
 - Cover the **steady baseline** with Savings Plans/RIs, **burst** with On-Demand, and **interruptible** work with Spot.
@@ -39,17 +39,17 @@ Rules of thumb:
 
 ### 3.1.3 Rightsizing and scaling
 
-- **AWS Compute Optimizer**: recommendations for EC2, ASGs, EBS volumes, Lambda memory, ECS on Fargate task sizes, RDS/Aurora instances, commercial software licenses; needs ≥14 days of metrics (enhanced infrastructure metrics extends lookback to 3 months; enable memory metrics via CloudWatch agent for better EC2 results). Org-wide via delegated admin.
+- **AWS Compute Optimizer**: recommendations for EC2, ASGs, EBS volumes, Lambda memory, ECS on Fargate task sizes, RDS/Aurora instances, commercial software licenses, and now also NAT gateways, DynamoDB, ElastiCache, MemoryDB, DocumentDB, WorkSpaces and SageMaker AI. EC2, ASGs and RDS need at least 30 hours of metrics within the default 14-day lookback (paid enhanced infrastructure metrics extends the lookback to 93 days); enable memory metrics via CloudWatch agent for better EC2 results. Org-wide via delegated admin.
 - **Cost Optimization Hub**: consolidates rightsizing, idle resources, Graviton migration, Savings Plans/RI purchase recommendations across the org, with estimated savings deduplicated.
 - **Scaling**: target tracking (simplest, keeps a metric at target), step scaling, scheduled (known patterns), **predictive scaling** (ML forecast from history, launches ahead of daily/weekly cycles; can run in forecast-only mode first). Use **warm pools** to cut scale-out latency without paying for running instances.
-- Trusted Advisor cost checks (idle load balancers, underutilized EC2, unassociated EIPs, idle RDS) — full checks with Business/Enterprise support.
+- Trusted Advisor cost checks (idle load balancers, underutilized EC2, unassociated EIPs, idle RDS; newer checks draw on Cost Optimization Hub). Full checks need Business Support+, Enterprise Support or Unified Operations (Developer, Business and Enterprise On-Ramp plans end on 1 Jan 2027).
 
 ### 3.1.4 AI/ML workload cost optimization
 
 | Lever | Detail |
 |---|---|
 | Model choice | Smaller/cheaper models for simple tasks (e.g., Nova Micro/Lite, Claude Haiku class) vs large models for complex reasoning; **Bedrock Intelligent Prompt Routing** to route automatically within a model family; **model distillation** to make a smaller model mimic a larger one |
-| Service tier | On-demand for variable; **Provisioned Throughput** for sustained high volume or custom models; **Priority / Standard / Flex** tiers trade latency for price on supported models |
+| Service tier | On-demand for variable; **Provisioned Throughput** for sustained high volume or custom models; **Priority / Standard / Flex** (and Reserved) tiers trade latency for price on supported models (for many listed models, Priority is a 75% premium and Flex a 50% discount to Standard) |
 | **Batch inference** | Asynchronous S3-to-S3 jobs at ~50% of on-demand price for supported models — use for non-real-time summarization, classification, embeddings backfills |
 | **Prompt caching** | Cache repeated long context (system prompts, documents); cached tokens billed at a large discount and faster |
 | Application caching | Semantic cache of previous answers (ElastiCache/MemoryDB vector search, OpenSearch) to skip model calls |
@@ -58,7 +58,7 @@ Rules of thumb:
 
 ---
 
-## Task 3.2 — Data transfer and network costs
+## Task 3.2 — Optimize data transfer and network costs
 
 ### Data transfer pricing model (memorize the shape, not exact cents)
 
@@ -80,15 +80,15 @@ Rules of thumb:
 
 ### 3.2.1 Content delivery and caching
 
-- **CloudFront**: cache static and dynamic content; long TTLs with versioned file names; cache policies (cache key on only needed headers/cookies/query strings — higher hit ratio); compression (Gzip/Brotli); **Origin Shield** (extra caching layer in one Region in front of the origin → higher hit ratio, fewer origin fetches, less origin load — ideal for multi-Region or on-prem origins, live video); origin groups for failover; **price classes** to exclude expensive edge locations; CloudFront **flat-rate pricing plans** bundle CDN, WAF, DDoS protection, DNS for predictable monthly cost (awareness).
-- S3 static website behind CloudFront (OAC) instead of EC2 web servers.
+- **CloudFront**: cache static and dynamic content; long TTLs with versioned file names; cache policies (cache key on only needed headers/cookies/query strings — higher hit ratio); compression (Gzip/Brotli); **Origin Shield** (extra caching layer in one Region in front of the origin → higher hit ratio, fewer origin fetches, less origin load — useful when viewers are spread across many geographic regions, for on-prem origins, live video packaging and multi-CDN setups); origin groups for failover; **price classes** to exclude expensive edge locations; CloudFront **flat-rate pricing plans** bundle CDN, WAF, DDoS protection, DNS for predictable monthly cost (awareness).
+- Static site files in a regular S3 bucket behind CloudFront with OAC (OAC can't be used with the S3 website endpoint) instead of EC2 web servers.
 
 ### 3.2.2 Private connectivity and AZ-aware design
 
 - Replace NAT Gateway traffic to S3/DynamoDB with **gateway endpoints** (free) — a top exam answer for "NAT costs are high".
 - Use **interface endpoints** for other heavily used AWS APIs (ECR, CloudWatch Logs, STS, Secrets Manager) when NAT processing cost exceeds endpoint cost; centralize interface endpoints in a shared services VPC + Route 53 PHZs to reduce endpoint count (trade-off: TGW processing).
-- **AZ-aware architectures**: keep chatty tiers in the same AZ (zonal affinity), use ALB/NLB **cross-zone load balancing** settings consciously (NLB cross-zone off by default; data across AZs is charged), EKS **topology-aware routing**, Kafka/MSK rack-awareness with **follower fetching** (consumers read from replicas in their AZ), read replicas in the same AZ as readers.
-- One **NAT Gateway per AZ** to avoid cross-AZ data to a NAT in another AZ.
+- **AZ-aware architectures**: keep chatty tiers in the same AZ (zonal affinity), use ALB/NLB **cross-zone load balancing** settings consciously (NLB cross-zone is off by default and its cross-AZ traffic is charged; ALB-to-target traffic inside one VPC has no data transfer charge), EKS **topology-aware routing**, Kafka/MSK rack-awareness with **follower fetching** (consumers read from replicas in their AZ), read replicas in the same AZ as readers.
+- One **NAT Gateway per AZ** to avoid cross-AZ data to a NAT in another AZ (or one regional NAT gateway, which expands into each AZ that has workloads and keeps zonal affinity).
 
 ### 3.2.3 Cost-aware multi-Region replication
 
@@ -107,30 +107,30 @@ Rules of thumb:
 
 ### 3.2.5 AI/ML data transfer optimization
 
-- **Cross-Region inference** profiles: Bedrock routes requests to other Regions within the profile to use available capacity; **no additional data transfer charge** for the routing, and you pay the source-Region price. Increases throughput without provisioning; check data residency (use geographic profiles).
+- **Cross-Region inference** profiles: Bedrock routes requests to other Regions within the profile to use available capacity; **no additional routing cost**, and the price is based on the Region you call the profile from (global profiles are about 10% cheaper than geographic ones). Increases throughput without provisioning; check data residency (use geographic profiles).
 - Keep RAG data sources, vector stores and inference in the **same Region**; use VPC endpoints for Bedrock/SageMaker AI to avoid NAT processing; process large datasets with batch inference from S3 in-Region.
 
 ---
 
-## Task 3.3 — Cost allocation and visibility
+## Task 3.3 — Design cost allocation and visibility solutions
 
 ### 3.3.1 Tagging strategy
 
 - Define mandatory keys: `CostCenter`, `BusinessUnit`, `Project`, `Environment`, `Owner`, `Application`, `DataClassification`.
-- **Activate cost allocation tags** (user-defined and AWS-generated like `aws:createdBy`) in the Billing console of the management account — tags appear in Cost Explorer/CUR only after activation and only from activation onward (no backfill beyond what AWS allows on request).
+- **Activate cost allocation tags** (user-defined and AWS-generated like `aws:createdBy`) in the Billing console of the management account — tags appear in Cost Explorer/CUR only after activation (allow up to 24 hours). By default they apply only from activation onward, but the management account can request a self-service **backfill** that applies current activation status from the start of the current month or any of the previous 12 months.
 - Account-per-workload is the strongest cost boundary; tags refine within accounts.
 
 ### 3.3.2 Reporting and analytics
 
 - **AWS Cost Explorer**: 13 months history (up to 38 months monthly granularity when enabled), forecasts, filtering by tag/account/service, RI/SP utilization and coverage reports, rightsizing recommendations, hourly and resource-level granularity (opt-in).
-- **AWS Cost and Usage Report (CUR) / CUR 2.0 via AWS Data Exports**: most granular line items (hourly, resource IDs, tags, cost categories, discounts, amortized costs), delivered to S3 in Parquet → query with **Athena**, visualize in **QuickSight** (Cloud Intelligence Dashboards: CUDOS, KPI, Cost Intelligence). FOCUS-format exports available.
+- **AWS Cost and Usage Report (CUR) / CUR 2.0 via AWS Data Exports**: most granular line items (hourly, resource IDs, tags, cost categories, discounts, amortized costs), delivered to S3 (Parquet or CSV) → query with **Athena**, visualize in **QuickSight** (Cloud Intelligence Dashboards: CUDOS, KPI, Cost Intelligence). FOCUS-format exports (FOCUS 1.0 and 1.2) available.
 - **AWS Billing Conductor** for custom pricing/pro forma billing groups (resellers, internal chargeback rates).
 
 ### 3.3.3 Policy-based tag enforcement
 
 | Mechanism | Effect |
 |---|---|
-| **Tag policies** (Organizations) | Standardize tag keys/values and capitalization; report non-compliance; can **enforce** on specified resource types (prevent non-compliant tagging operations) |
+| **Tag policies** (Organizations) | Standardize tag keys/values and capitalization; report non-compliance; can **enforce** on specified resource types (prevents non-compliant tagging operations, but doesn't block untagged creation); **required tag keys** reporting checks CloudFormation, Terraform and Pulumi deployments |
 | **SCP** with `aws:RequestTag/CostCenter` + `Null` condition | **Deny resource creation** without the tag (e.g., `ec2:RunInstances`, `rds:CreateDBInstance`) |
 | **AWS Config rule `required-tags`** | Detect untagged resources, remediate with SSM Automation |
 | CloudFormation / Service Catalog / CDK Aspects | Apply tags automatically at deploy; stack-level tags propagate |
@@ -145,14 +145,14 @@ Rules of thumb:
 
 ### 3.3.5 Monitoring and alerting
 
-- **AWS Budgets**: cost, usage, RI/SP utilization and coverage budgets; forecast-based alerts; notifications to email/SNS/Chatbot; **Budget actions** — automatically apply an IAM policy or SCP, or stop EC2/RDS instances when thresholds are hit (with or without approval).
+- **AWS Budgets**: cost, usage, RI/SP utilization and coverage budgets; forecast-based alerts; notifications to email/SNS/Amazon Q Developer in chat applications (formerly AWS Chatbot); **Budget actions** — automatically apply an IAM policy or SCP, or stop EC2/RDS instances when thresholds are hit (with or without approval).
 - **AWS Cost Anomaly Detection**: ML-based monitors (by service, account, cost category, tag), daily/weekly summaries or individual alerts via SNS, root-cause hints.
 - Billing alarms in CloudWatch (`EstimatedCharges`, us-east-1) — simpler legacy method.
-- **Free tier usage alerts**, Service Quotas to cap blast radius (e.g., limit instance vCPU quotas in sandboxes).
+- **Free tier usage alerts**; Service Quotas CloudWatch alarms to flag unexpected usage growth.
 
 ---
 
-## Task 3.4 — Storage and database cost
+## Task 3.4 — Optimize storage and database costs
 
 ### 3.4.1 S3 and EFS tiering
 
@@ -165,7 +165,7 @@ Rules of thumb:
 | Glacier Instant Retrieval | 90 days | ms | Quarterly-accessed archives (medical images) |
 | Glacier Flexible Retrieval | 90 days | minutes–hours (expedited 1–5 min, standard 3–5 h, bulk 5–12 h) | Backups |
 | Glacier Deep Archive | 180 days | 12–48 h | Compliance archives, cheapest |
-| Express One Zone | — | single-digit ms | Performance-critical, not cost tier |
+| Express One Zone | 1 hour | single-digit ms | Performance-critical, not cost tier |
 
 - **Lifecycle policies**: transition by age, expire objects, **expire noncurrent versions**, abort incomplete multipart uploads (hidden cost), filter by prefix/tag/object size. Objects <128 KB are not transitioned by default (min size filter).
 - **S3 Storage Lens** (org-wide metrics, advanced metrics and recommendations) and **Storage Class Analysis** to decide transitions.
@@ -177,7 +177,7 @@ Rules of thumb:
 - **gp3** over gp2: ~20% lower price per GB, baseline **3,000 IOPS and 125 MiB/s regardless of size**; pay separately for extra IOPS/throughput. gp2 IOPS scale with size (3 IOPS/GB, burst credits) → people over-provision gp2 size to get IOPS → migrate to gp3 with **Elastic Volumes** (no downtime).
 - **io2 Block Express** only when you need very high IOPS, sub-ms latency, or 99.999% durability; don't over-provision IOPS (Compute Optimizer EBS recommendations).
 - st1/sc1 HDD for large sequential throughput / cold data (min 125 GiB).
-- Delete unattached volumes and old snapshots; **EBS Snapshots Archive** (75% cheaper, 90-day min, 24–72 h restore); **Recycle Bin** for accidental deletion protection.
+- Delete unattached volumes and old snapshots; **EBS Snapshots Archive** (up to 75% cheaper, 90-day min, restore can take up to 72 h); **Recycle Bin** for accidental deletion protection.
 
 ### 3.4.3 Database cost
 
@@ -201,7 +201,7 @@ Rules of thumb:
 | Lever | How |
 |---|---|
 | Log ingestion | Filter noisy logs at source (log levels, CloudWatch agent filters, Lambda advanced logging controls with log level filtering, Fluent Bit filters); sample debug logs |
-| Log class | **CloudWatch Logs Infrequent Access** class (~50% lower ingestion price, fewer features) for logs you rarely query |
+| Log class | **CloudWatch Logs Essentials** class (formerly Infrequent Access; ~50% lower ingestion price; no subscription filters, metric filters or Live Tail) for logs you rarely query |
 | Retention | Set **log group retention** (default is never expire!); export or subscribe to S3 and lifecycle to Glacier for long-term |
 | Metrics | Use **Embedded Metric Format** or metric filters instead of `PutMetricData` per event; avoid high-cardinality custom dimensions; aggregate before publishing; standard (60 s) vs high resolution only when needed |
 | Querying | Logs Insights field indexes and narrow time ranges; Athena on S3 for historical |
@@ -230,13 +230,13 @@ Rules of thumb:
 | High-volume short workflows on Step Functions Standard | Step Functions Express |
 | Allocate shared EKS cluster cost to teams | Split cost allocation data for EKS + cost categories |
 | Allocate a shared network account's cost | Cost Categories split charges |
-| Block untagged resource creation | SCP with `aws:RequestTag` + `Null` condition (or tag policy enforcement) |
+| Block untagged resource creation | SCP with `aws:RequestTag` + `Null` condition (tag policy required tag keys for IaC deployments) |
 | Stop dev EC2 when budget exceeded | AWS Budgets action |
 | Alert on unusual spend spikes | Cost Anomaly Detection |
 | Bedrock non-real-time summarization of millions of docs | Bedrock batch inference |
 | Repeated long system prompt in chatbot | Bedrock prompt caching |
 | Per-team Bedrock chargeback | Application inference profiles with tags |
-| CloudWatch Logs cost high, logs rarely queried | Infrequent Access log class + retention + S3 export |
+| CloudWatch Logs cost high, logs rarely queried | Essentials (formerly Infrequent Access) log class + retention + S3 export |
 | Only EBS snapshot lifecycle needed, free | Amazon Data Lifecycle Manager |
 
 ## Labs for Domain 3
@@ -246,3 +246,33 @@ Rules of thumb:
 3. Budget with an action that applies a deny SCP.
 4. Convert a gp2 volume to gp3; compare cost.
 5. S3 lifecycle: transition to IA at 30 d, Glacier at 90 d, expire noncurrent versions, abort multipart.
+
+## Sources
+
+Checked against public documentation on 29 December 2026.
+
+- Exam guide overview and weights: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03.html
+- Exam guide Domain 3: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03-domain3.html
+- Savings Plans FAQ (Compute, EC2 Instance, Database, SageMaker): https://aws.amazon.com/savingsplans/faq/
+- Database Savings Plans launch: https://aws.amazon.com/about-aws/whats-new/2025/12/database-savings-plans-savings/
+- Capacity Reservation concepts (future-dated commitment): https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/cr-concepts.html
+- Graviton price-performance: https://aws.amazon.com/ec2/graviton/getting-started/
+- Lambda on Graviton2 pricing: https://aws.amazon.com/blogs/aws/aws-lambda-functions-powered-by-aws-graviton2-processor-run-your-functions-on-arm-and-get-up-to-34-better-price-performance/
+- Compute Optimizer resource requirements: https://docs.aws.amazon.com/compute-optimizer/latest/ug/requirements.html
+- Compute Optimizer supported resources: https://docs.aws.amazon.com/compute-optimizer/latest/ug/what-is-compute-optimizer.html
+- Trusted Advisor and support plans: https://docs.aws.amazon.com/awssupport/latest/user/trusted-advisor.html
+- Amazon Bedrock pricing (batch, service tiers): https://aws.amazon.com/bedrock/pricing/
+- Bedrock cross-Region inference: https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html
+- EC2 data transfer pricing: https://aws.amazon.com/ec2/pricing/on-demand/
+- VPC pricing (NAT, peering, public IPv4): https://aws.amazon.com/vpc/pricing/
+- CloudFront Origin Shield: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/origin-shield.html
+- CloudFront OAC and S3 website endpoints: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html
+- ALB data transfer costs: https://aws.amazon.com/blogs/networking-and-content-delivery/exploring-data-transfer-costs-for-classic-and-application-load-balancers/
+- Regional NAT gateways: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html
+- Cost allocation tag backfill: https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-allocation-backfill.html
+- Tag policy enforcement: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_tag-policies-enforcement.html
+- Data Exports (CUR 2.0, FOCUS): https://docs.aws.amazon.com/cur/latest/userguide/what-is-data-exports.html
+- Budget alerts in chat applications: https://docs.aws.amazon.com/cost-management/latest/userguide/sns-alert-chime.html
+- S3 storage classes: https://aws.amazon.com/s3/storage-classes/
+- EBS Snapshots Archive limits: https://docs.aws.amazon.com/ebs/latest/userguide/snapshot-archive-considerations.html
+- CloudWatch Logs log classes: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html

@@ -29,7 +29,7 @@ D. Site-to-Site VPN between VPCs
 
 <details><summary>Answer</summary>
 
-**C.** VPC Lattice works across VPCs and accounts with overlapping CIDRs and supports IAM auth policies. TGW and peering need non-overlapping CIDRs.
+**C.** VPC Lattice works across VPCs and accounts with overlapping CIDRs and supports IAM auth policies. VPC peering can't connect overlapping CIDRs. Transit Gateway doesn't route between overlapping CIDRs unless you add NAT (private NAT gateways, or TGW 1:1 NAT, added October 2026), which means NAT mappings for each overlapping VPC and still gives no IAM authorization.
 </details>
 
 ---
@@ -246,3 +246,34 @@ E. Use global cross-Region inference profiles
 
 **A, B, C.** E would route outside the EU; use EU geographic inference profiles instead.
 </details>
+
+## Sources
+
+Checked against public documentation on 29 December 2026.
+
+- SQS high throughput FIFO: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/high-throughput-fifo.html
+- VPC Lattice with overlapping CIDRs: https://aws.amazon.com/blogs/containers/application-networking-with-amazon-vpc-lattice-and-amazon-eks/
+- VPC peering limitations: https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-basics.html
+- Transit Gateway VPC attachments: https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html
+- Transit Gateway and Cloud WAN 1:1 NAT launch: https://aws.amazon.com/about-aws/whats-new/2026/10/aws-transit-gateway-cloud-wan-1-1-nat/
+- Transit Gateway 1:1 NAT: https://docs.aws.amazon.com/vpc/latest/tgw/tgw-nat.html
+- Private NAT gateway for overlapping CIDRs: https://docs.aws.amazon.com/whitepapers/latest/building-scalable-secure-multi-vpc-network-infrastructure/private-nat-gateway.html
+- Knowledge Bases metadata filtering for access control: https://aws.amazon.com/blogs/machine-learning/access-control-for-vector-stores-using-metadata-filtering-with-knowledge-bases-for-amazon-bedrock/
+- Resource control policies: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html
+- KMS ML-DSA: https://aws.amazon.com/about-aws/whats-new/2025/06/aws-kms-post-quantum-ml-dsa-digital-signatures/
+- ALB/NLB post-quantum TLS: https://aws.amazon.com/about-aws/whats-new/2025/11/network-load-balancers-post-quantum-key-exchange-tls/
+- Gateway endpoints pricing: https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html
+- Database Savings Plans launch: https://aws.amazon.com/about-aws/whats-new/2025/12/database-savings-plans-savings/
+- Savings Plans FAQs: https://aws.amazon.com/savingsplans/faqs/
+- Split cost allocation data for EKS: https://docs.aws.amazon.com/cur/latest/userguide/split-cost-allocation-data-kubernetes-labels.html
+- ARC Region switch execution blocks: https://docs.aws.amazon.com/r53recovery/latest/dg/working-with-rs-execution-blocks.html
+- ARC Region switch launch: https://aws.amazon.com/about-aws/whats-new/2025/08/amazon-application-recovery/
+- AWS Backup Vault Lock: https://docs.aws.amazon.com/aws-backup/latest/devguide/vault-lock.html
+- DMS Schema Conversion: https://aws.amazon.com/about-aws/whats-new/2026/03/aws-dms-schema-conversion-with-genai/
+- CloudFormation Hooks: https://docs.aws.amazon.com/cloudformation-cli/latest/hooks-userguide/what-is-cloudformation-hooks.html
+- CodePipeline cross-account pipelines: https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-create-cross-account.html
+- Application Signals SLOs: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-ServiceLevelObjectives.html
+- Application Signals in the CloudWatch Observability add-on: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/eks-observability-addon-application-signals.html
+- Bedrock guardrail IAM condition key: https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-permissions-id.html
+- Bedrock Guardrails organization enforcement: https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-enforcements.html
+- Bedrock cross-Region inference: https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html

@@ -1,10 +1,11 @@
 # CCAO-F — Claude Certified Associate – Foundations: Detailed Notes
 
 Exam guide v1.1 (effective 7 December 2026) · 70 questions (60 scored) · 120 min · pass 720/1000 · $99 · 6 domains, 21 skills.
+Source note: the domains, weights, skill names and other v1.1 guide details (audience, question style, sample questions) were transcribed from the official guide by community study sites (claude.termidy.com, preporato on GitHub), not read from the guide itself. Format, scoring, fee and policies come from the official certification FAQ.
 Quick version: [Shorts.md](Shorts.md).
 
 ## Who it's for
-People who use Claude (claude.ai on web, desktop or mobile) as a core work tool and build Claude Projects: business analysts, project managers, operations leads, marketing, communications, HR, education, consultants and team leads helping departments adopt AI. **No coding.** Doesn't count toward Claude Partner Network tier.
+People who use Claude (claude.ai on web, desktop or mobile) as a core work tool and build Claude Projects: business analysts, project managers, operations leads, marketing, communications, HR, education, consultants and team leads helping departments adopt AI. **No coding.** Doesn't count toward Claude Partner Network eligibility.
 
 ## Important rules of the exam
 - Questions assess **judgment in work scenarios**. The guide says they **don't** ask you to recall figures like pricing, context-window sizes or rate limits.
@@ -93,7 +94,7 @@ Escalate to a human expert when the output drives a consequential decision, fall
 | Recurring work needing the same instructions and reference files | **Project** |
 | A document, code, diagram or small app you'll iterate on and share | **Artifact** |
 | Current, multi-source information with sources | **Research** (verify citations) |
-| Analyze CSV/Excel, calculate, chart | **Code execution / analysis** (Claude runs code rather than estimating) |
+| Analyze CSV/Excel, calculate, chart | **Code execution / analysis** (the "code execution and file creation" setting; Claude runs code rather than estimating) |
 | A repeatable procedure or house style (report template, brand voice, checklist) | **Skill** |
 | Work from live files and mail (Google Drive, Gmail, Calendar and others) | **Connectors** |
 | Claude remembering your preferences across chats | **Memory** (review, edit, delete) |
@@ -186,3 +187,20 @@ Map the full process (input → drafting → review → approval → delivery) a
    - Run Research and check every citation
    - De-identify a spreadsheet, then analyze it with code execution
 4. ~3 weeks of study if you use Claude at work regularly.
+
+## Sources
+Checked against public documentation on 29 December 2026.
+- Certification FAQ (format, scoring, fee, partner eligibility): https://anthropic-partners.skilljar.com/page/faq-certifications
+- Official CCAO-F exam guide v1.0, July 2026 (older version, used only for unchanged content): https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542847/Claude+Certified+Associate+%E2%80%93+Foundations+Exam+Guide.pdf
+- AI Fluency course (4D framework): https://www.anthropic.com/ai-fluency
+- Claude Academy courses: https://academy.claude.com/courses
+- Use research on Claude: https://support.claude.com/en/articles/11088861-use-research-on-claude
+- Use skills in Claude: https://support.claude.com/en/articles/12512180-using-skills-in-claude
+- Use connectors: https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities
+- Google Workspace connectors: https://support.claude.com/en/articles/10166901-use-google-workspace-connectors
+- Chat search and memory: https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context
+- Incognito chats: https://support.claude.com/en/articles/12260368-use-incognito-chats
+- Models overview: https://platform.claude.com/docs/en/about-claude/models/overview
+- Community transcription of the v1.1 guide (claude.termidy.com): https://claude.termidy.com/ccao-f/
+- Community study guide, skill list (claude.termidy.com): https://claude.termidy.com/learn/ccao-f/
+- Community study guides (preporato on GitHub): https://github.com/preporato/claude-certification-guide

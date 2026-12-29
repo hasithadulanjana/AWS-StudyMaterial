@@ -1,6 +1,6 @@
 # DOP-C02 Domain 1 — SDLC Automation (22%)
 
-Tasks: 1.1 implement CI/CD pipelines, 1.2 integrate automated testing, 1.3 build and manage artifacts, 1.4 deployment strategies for instance, container and serverless.
+Tasks: 1.1 Implement CI/CD pipelines. 1.2 Integrate automated testing into CI/CD pipelines. 1.3 Build and manage artifacts. 1.4 Implement deployment strategies for instance, container, and serverless environments.
 
 ---
 
@@ -18,8 +18,8 @@ Tasks: 1.1 implement CI/CD pipelines, 1.2 integrate automated testing, 1.3 build
 | Source | Notes |
 |---|---|
 | **AWS CodeCommit** | Managed Git, IAM auth (HTTPS Git credentials, SSH keys, or `git-remote-codecommit` with IAM/federated creds), encryption at rest (KMS), triggers (SNS/Lambda), **approval rule templates** for PRs, notifications via CodeStar Notifications, EventBridge events (`referenceUpdated`, `pullRequestCreated`). GA again since Nov 2025 |
-| **GitHub / GitHub Enterprise / GitLab / Bitbucket** | Via **AWS CodeConnections** (formerly CodeStar Connections) — a connection resource authorized once, used by CodePipeline and CodeBuild |
-| **S3** | Versioned bucket as source (zip), triggered by EventBridge (CloudTrail data events no longer required with EventBridge S3 notifications) |
+| **GitHub / GitHub Enterprise / GitLab (incl. self-managed) / Bitbucket Cloud / Azure DevOps** | Via **AWS CodeConnections** (formerly CodeStar Connections) — a connection resource authorized once, used by CodePipeline and CodeBuild |
+| **S3** | Versioned bucket as source (zip), started by an EventBridge rule. The console creates the rule plus a CloudTrail trail; for CLI/CloudFormation the recommended method is a bucket with EventBridge notifications turned on (no trail). With no rule, the action polls |
 | **ECR** | Image push triggers pipeline (e.g., deploy new image) |
 
 Classic question: "Run unit tests on every pull request and post results" → CodeCommit PR event (EventBridge) → CodeBuild → update PR comment/approval via Lambda; or for GitHub, **CodeBuild webhooks** with PR filter groups (`PULL_REQUEST_CREATED`, `PULL_REQUEST_UPDATED`).
@@ -28,16 +28,16 @@ Classic question: "Run unit tests on every pull request and post results" → Co
 
 - Structure: pipeline → **stages** → **actions** (Source, Build, Test, Deploy, Approval, Invoke, Compute). Actions in a stage can run in parallel (`runOrder` same value) or sequentially.
 - **Artifacts** are stored in an S3 **artifact store** (one per Region used), encrypted with KMS.
-- **Pipeline type V2** (default now): 
+- **Pipeline type V2** (V1 supports none of the items below except action output variables and SUPERSEDED mode):
   - **Triggers** with filters on Git push (branches, tags, file paths) and pull requests.
   - **Pipeline-level variables** (set at start, overrides) and action output variables (`#{SourceVariables.CommitId}`).
   - **Execution modes**: **SUPERSEDED** (newer execution replaces waiting one — default), **QUEUED** (one by one, in order), **PARALLEL** (independent executions).
   - **Stage conditions/rules**: entry conditions (e.g., deploy window, CloudWatch alarm state check, `LambdaInvoke` rule) and on-failure **rollback** of a stage to the last successful execution; on-success conditions.
   - **Commands action**: run shell commands on CodeBuild-managed compute without creating a project.
-- **Manual approval** action: SNS notification, optional review URL, comments, timeout 7 days.
+- **Manual approval** action: SNS notification, optional review URL, comments; default timeout 7 days, configurable per action from 5 minutes to 60 days.
 - **Invoke** actions: Lambda (must call `PutJobSuccessResult`/`PutJobFailureResult`), Step Functions.
-- Deploy action providers: CodeDeploy, CloudFormation (create/update stack, **change set create + execute**, StackSets), ECS (rolling), ECS (Blue/Green via CodeDeploy), Elastic Beanstalk, S3, Service Catalog, AppConfig, **EC2 deploy action**, **EKS deploy action** (Helm/manifests), Lambda deploy action, Alexa, OpsWorks (legacy).
-- Monitoring: **EventBridge events** for pipeline/stage/action state changes (`CodePipeline Pipeline Execution State Change` with `state: FAILED`) → SNS/Lambda/Chatbot.
+- Deploy action providers: CodeDeploy, CloudFormation (create/update stack, **change set create + execute**, StackSets), ECS (rolling), ECS (Blue/Green via CodeDeploy), Elastic Beanstalk, S3, Service Catalog, AppConfig, **EC2 deploy action**, **EKS deploy action** (Helm/manifests), **Lambda deploy action** (these three are V2 only), Alexa, OpsWorks (still listed, but the service was shut down in 2024).
+- Monitoring: **EventBridge events** for pipeline/stage/action state changes (`CodePipeline Pipeline Execution State Change` with `state: FAILED`) → SNS/Lambda/Amazon Q Developer in chat applications (formerly AWS Chatbot).
 - Cross-Region actions: specify `region` on the action and an artifact store in that Region.
 
 **Cross-account CodePipeline (must know)**
@@ -49,7 +49,7 @@ Common failure: artifact bucket encrypted with `aws/s3` (AWS managed key) → ta
 
 ### AWS CodeBuild
 
-- Fully managed build containers (managed images: Amazon Linux, Ubuntu, Windows; or custom images from ECR/Docker Hub). Compute types: EC2-based (small → 2xlarge, GPU, ARM) or **Lambda compute** (fast start, limited), **reserved capacity fleets** (pre-warmed), custom fleets.
+- Fully managed build containers (managed images: Amazon Linux, Ubuntu, Windows; or custom images from ECR/Docker Hub). Compute: EC2 on-demand types (small → 2xlarge, GPU, ARM), **reserved capacity fleets** (pre-warmed EC2; choose vCPU/memory/disk or an instance type), **Lambda compute** (fast start, limited) and the newer **Lambda MicroVM** mode.
 - **buildspec.yml** (in repo root by default, or override name/inline):
 
 ```yaml
@@ -98,13 +98,13 @@ cache:
     - '/root/.cache/pip/**/*'
 ```
 
-- Phases order: **install → pre_build → build → post_build**. If `build` fails, `post_build` still runs (check `CODEBUILD_BUILD_SUCCEEDING`). `finally` blocks per phase. `on-failure: ABORT | CONTINUE`.
+- Phases order: **install → pre_build → build → post_build**. If `build` fails, `post_build` still runs (check `CODEBUILD_BUILD_SUCCEEDING`). `finally` blocks per phase. `on-failure: ABORT | CONTINUE | RETRY` (also `RETRY-<count>`, `RETRY-<regex>`; not supported on Lambda compute or reserved capacity).
 - **Exit code**: any command returning non-zero fails the phase → build fails → pipeline action fails. This is how "measure application health based on exit codes" works (tests return non-zero on failure).
 - Secrets: `parameter-store` and `secrets-manager` env sections (resolved at runtime, masked in logs); never plaintext env vars in project config. Build role needs `ssm:GetParameters` / `secretsmanager:GetSecretValue` (+ `kms:Decrypt`).
-- **Docker builds**: enable **privileged mode**; push to ECR (role needs `ecr:GetAuthorizationToken`, `ecr:BatchCheckLayerAvailability`, `ecr:PutImage`, `ecr:InitiateLayerUpload`, `ecr:UploadLayerPart`, `ecr:CompleteLayerUpload`).
+- **Docker builds**: enable **privileged mode**; push to ECR (role needs `ecr:GetAuthorizationToken`, `ecr:BatchCheckLayerAvailability`, `ecr:PutImage`, `ecr:InitiateLayerUpload`, `ecr:UploadLayerPart`, `ecr:CompleteLayerUpload`; the documented push policy also includes `ecr:BatchGetImage`).
 - **VPC builds**: build in private subnets to reach RDS/internal services; needs NAT or VPC endpoints for internet/AWS APIs.
 - **Caching**: S3 cache (shared across builds) or local cache (source, Docker layer, custom) on the build host.
-- **Batch builds**: build graph / build matrix / build list for parallel builds.
+- **Batch builds**: build graph / build matrix / build list / build fanout for parallel builds.
 - **Test reports**: JUnit, Cucumber, TestNG, NUnit, Visual Studio TRX; **code coverage** (JaCoCo, Cobertura, Clover, SimpleCov, LCOV).
 - Logs to CloudWatch Logs and/or S3. Build badges. Events to EventBridge (`CodeBuild Build State Change`).
 - Local testing: CodeBuild local agent.
@@ -187,7 +187,7 @@ CodeArtifact typical setup: domain `my-company` → repo `npm-store` with extern
 
 ### EC2 Image Builder
 
-- Automates **AMI and container image** creation: **image recipe** (parent image + **components** — build and test components written as YAML documents run by AWS TOE), **infrastructure configuration** (instance type, subnet, IAM instance profile with `EC2InstanceProfileForImageBuilder` + SSM), **distribution configuration** (copy AMI to Regions/accounts, launch permissions, **update launch templates** automatically, share with org/OUs), **image pipeline** with schedule (cron or when dependencies update) and **workflows**.
+- Automates **AMI and container image** creation: **image recipe** (parent image + **components** — build and test components written as YAML documents run by AWS TOE), **infrastructure configuration** (instance type, subnet, IAM instance profile with `EC2InstanceProfileForImageBuilder` + SSM), **distribution configuration** (copy AMI to Regions/accounts, launch permissions, **update launch templates** automatically, share with org/OUs), **image pipeline** with a cron schedule (optionally build only when the base image or components have updates) and **workflows**.
 - Built-in **vulnerability scanning with Amazon Inspector**, CIS hardening components, test phase.
 - Output: AMI IDs stored in SSM Parameter Store (parameter output) for consumption by CloudFormation/ASGs; EventBridge/SNS notifications on completion → trigger ASG **instance refresh**.
 - **Lifecycle policies** to deprecate/disable/delete old images and snapshots.
@@ -213,10 +213,10 @@ CodeArtifact typical setup: domain `my-company` → repo `npm-store` with extern
 
 ### AWS CodeDeploy
 
-**Components**: Application → **Deployment group** (targets by EC2 tags, ASG names, on-prem tags; ECS service; Lambda function) → **deployment configuration** → **revision** (S3 bundle or GitHub for EC2; AppSpec for ECS/Lambda).
+**Components**: Application → **Deployment group** (targets by EC2 tags, ASG names, on-prem tags; ECS service; for Lambda the function and alias are named in the AppSpec) → **deployment configuration** → **revision** (S3 bundle or GitHub for EC2; AppSpec for ECS/Lambda).
 
 **CodeDeploy agent** (EC2/on-prem only)
-- Install via SSM (`AWS-ConfigureAWSPackage` with `AWSCodeDeployAgent`, or SSM Distributor / State Manager association) or user data.
+- Install via SSM Distributor (`AWS-ConfigureAWSPackage`; package `AWSCodeDeployAgentV2` for agent 2.x, `AWSCodeDeployAgent` for 1.8.x and earlier), once or on a State Manager schedule, or via user data.
 - Instance profile needs read access to the S3 revision bucket (and KMS decrypt); CodeDeploy **service role** (`AWSCodeDeployRole`) for the service itself.
 - On-prem: register with IAM user or **IAM role session** (`register-on-premises-instance`) and tags.
 - Logs: `/var/log/aws/codedeploy-agent/codedeploy-agent.log`, deployment logs under `/opt/codedeploy-agent/deployment-root/`.
@@ -251,7 +251,7 @@ hooks:
 
 Gotcha: `ApplicationStop` runs scripts from the **previous** revision. If a previous revision's stop script is broken, deployments fail at ApplicationStop → fix by deploying with `--ignore-application-stop-failures` or cleaning the previous revision.
 
-**EC2 deployment configurations**: `CodeDeployDefault.AllAtOnce`, `HalfAtATime`, `OneAtATime`, or custom (minimum healthy hosts as count or %). **Zonal configuration** to deploy AZ by AZ with bake time.
+**EC2 deployment configurations**: `CodeDeployDefault.AllAtOnce`, `HalfAtATime`, `OneAtATime`, or custom (minimum healthy hosts as count or %). **Zonal configuration** (custom configurations only) to deploy AZ by AZ with bake time.
 
 **EC2 blue/green**: CodeDeploy copies the ASG (or uses existing instances tagged as green), deploys, reroutes the load balancer, then terminates or keeps the original instances after a wait time.
 
@@ -263,7 +263,7 @@ Gotcha: `ApplicationStop` runs scripts from the **previous** revision. If a prev
 **ECS blue/green via CodeDeploy**:
 - Needs ALB/NLB with **two target groups** and a **production listener** (+ optional **test listener**).
 - AppSpec specifies task definition, container name/port; `taskdef.json` + `appspec.yaml` + `imageDetail.json` artifacts from CodeBuild (CodePipeline "ECS (Blue/Green)" action).
-- Configs: `ECSAllAtOnce`, `ECSLinear10PercentEvery1Minutes`/`3Minutes`, `ECSCanary10Percent5Minutes`/`15Minutes`.
+- Configs: `ECSAllAtOnce`, `ECSLinear10PercentEvery1Minutes`/`3Minutes`, `ECSCanary10Percent5Minutes`/`15Minutes` (with an NLB, only `ECSAllAtOnce`).
 - Hooks: `BeforeInstall` → `AfterInstall` → `AfterAllowTestTraffic` → `BeforeAllowTraffic` → `AfterAllowTraffic`.
 - Termination wait for original task set lets you roll back quickly.
 
@@ -280,7 +280,7 @@ Gotcha: `ApplicationStop` runs scripts from the **previous** revision. If a prev
 | Script timeout | `timeout` too low or script waiting on input; background processes not detached (redirect output, `&`) |
 | `HEALTH_CONSTRAINTS` failure | Too many instances failed vs minimum healthy hosts |
 | Access denied downloading bundle | Instance profile lacks `s3:GetObject`/KMS |
-| ASG scale-out instances get old version | Deployment during scale-out; CodeDeploy redeploys last successful revision to new instances via its lifecycle hook — avoid suspending/deleting the CodeDeploy ASG hook |
+| ASG scale-out instances get old version | Scale-out during a deployment: the CodeDeploy launch hook installs the previously deployed revision, then CodeDeploy starts a follow-on deployment by default (check the outdated-instances setting). Don't delete the CodeDeploy ASG hook |
 | Files already exist | `file_exists_behavior: OVERWRITE` in appspec or CLI option |
 
 ### AWS Elastic Beanstalk deployment policies
@@ -297,8 +297,8 @@ Gotcha: `ApplicationStop` runs scripts from the **previous** revision. If a prev
 - Config: `.ebextensions/*.config` (option settings, packages, files, `commands` (before app extract) and `container_commands` (after extract, before deploy; `leader_only: true` for DB migrations)), **platform hooks** in `.platform/hooks/prebuild|predeploy|postdeploy` (Amazon Linux 2/2023), `.platform/nginx` config overrides, `Procfile`, `Buildfile`.
 - **Saved configurations**, `env.yaml` for environment manifests, `cron.yaml` for worker environments (worker tier uses SQS + `sqsd` daemon).
 - **Managed platform updates** in weekly maintenance window (minor/patch), done immutably.
-- Keep RDS **outside** the EB environment for production (decoupled lifecycle); otherwise environment deletion deletes the DB.
-- Lifecycle policy for application versions (max count/age, 1,000 version quota).
+- Keep RDS **outside** the EB environment for production (decoupled lifecycle). A coupled DB follows its deletion policy when the environment is terminated: `Snapshot` or `Delete` remove the instance, `Retain` keeps it.
+- Lifecycle policy for application versions (max count/age; the 1,000-version quota applies per Region across all applications).
 
 ### Lambda deployments
 
@@ -312,7 +312,7 @@ Gotcha: `ApplicationStop` runs scripts from the **previous** revision. If a prev
 
 - **ECS**: rolling (with circuit breaker), blue/green (CodeDeploy or native), external controller. Deploy action in CodePipeline uses `imagedefinitions.json` (rolling) or `imageDetail.json` (blue/green).
 - **EKS**: rolling updates via Deployments (`maxSurge`, `maxUnavailable`), blue/green via separate Deployments + Service selector switch or ALB weighted target groups (AWS Load Balancer Controller), canary with Argo Rollouts/Flagger, GitOps (Argo CD/Flux); CodePipeline **EKS action** or CodeBuild with `kubectl`/Helm (map CodeBuild role into cluster via **EKS access entries**).
-- **App Runner**: automatic deployments from ECR/source.
+- **App Runner**: automatic deployments from ECR/source. Closed to new customers (announced 31 Mar 2026); AWS points new users to Amazon ECS Express Mode.
 
 ### Other deployment tools
 
@@ -351,3 +351,34 @@ Gotcha: `ApplicationStop` runs scripts from the **previous** revision. If a prev
 4. Cross-account pipeline deploying CloudFormation to a second account.
 5. Image Builder pipeline producing an AMI and writing the ID to Parameter Store.
 6. Elastic Beanstalk: try each deployment policy and time them.
+
+## Sources
+
+Checked against public documentation on 29 December 2026.
+
+- Exam guide, Domain 1: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain1.html
+- CodeConnections providers: https://docs.aws.amazon.com/dtconsole/latest/userguide/welcome-connections-supported-providers.html
+- CodePipeline change detection: https://docs.aws.amazon.com/codepipeline/latest/userguide/change-detection-methods.html
+- CodePipeline S3 source with events: https://docs.aws.amazon.com/codepipeline/latest/userguide/create-S3-source-events.html
+- CodePipeline pipeline types: https://docs.aws.amazon.com/codepipeline/latest/userguide/pipeline-types-planning.html
+- CodePipeline stage conditions: https://docs.aws.amazon.com/codepipeline/latest/userguide/concepts-how-it-works-conditions.html
+- CodePipeline quotas: https://docs.aws.amazon.com/codepipeline/latest/userguide/limits.html
+- CodePipeline action providers: https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-valid-providers.html
+- CodePipeline Lambda deploy action: https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-LambdaDeploy.html
+- CodePipeline events: https://docs.aws.amazon.com/codepipeline/latest/userguide/detect-state-changes-cloudwatch-events.html
+- Cross-account pipelines: https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-create-cross-account.html
+- AWS Chatbot rename: https://docs.aws.amazon.com/chatbot/latest/adminguide/service-rename.html
+- CodeBuild compute modes: https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-compute-types.html
+- Buildspec reference: https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html
+- ECR push permissions: https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-push-iam.html
+- CodeArtifact external connections: https://docs.aws.amazon.com/codeartifact/latest/ug/external-connection.html
+- CodeArtifact tokens: https://docs.aws.amazon.com/codeartifact/latest/ug/tokens-authentication.html
+- Image Builder pipeline schedule: https://docs.aws.amazon.com/imagebuilder/latest/userguide/cli-create-image-pipeline.html
+- CodeDeploy components: https://docs.aws.amazon.com/codedeploy/latest/userguide/primary-components.html
+- CodeDeploy agent with SSM: https://docs.aws.amazon.com/codedeploy/latest/userguide/codedeploy-agent-operations-install-ssm.html
+- AppSpec hooks: https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html
+- CodeDeploy deployment configurations: https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html
+- CodeDeploy with Auto Scaling: https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-auto-scaling.html
+- Elastic Beanstalk coupled RDS: https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.managing.db.html
+- Elastic Beanstalk version lifecycle: https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/applications-lifecycle.html
+- App Runner availability change: https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html

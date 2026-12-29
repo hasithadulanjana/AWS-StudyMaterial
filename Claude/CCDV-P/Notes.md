@@ -1,6 +1,7 @@
 # CCDV-P — Claude Certified Developer – Professional: Detailed Notes
 
-Exam guide v1.0 (November 2026) · 70 questions (60 scored; multiple choice and multiple response) · 120 min · pass 720/1000 · $175 · 8 domains, 25 skills.
+Exam guide v1.0 (November 2026) · 70 questions (60 scored; scenario-based multiple choice) · 120 min · pass 720/1000 · $175 · 8 domains, 25 skills.
+Source note: the domains, weights, skill names and other v1.0 guide details (audience, question style, prep list) were transcribed from the official guide by community study sites (claude.termidy.com, preporato on GitHub), not read from the guide itself. Format, scoring and fee come from the official certification FAQ.
 **Assumes CCDV-F knowledge** ([../CCDV-F/Notes.md](../CCDV-F/Notes.md)). Verified facts: [../00-Platform-Reference.md](../00-Platform-Reference.md).
 
 ## Who it's for
@@ -33,7 +34,7 @@ A production situation with evidence (trace, metric, red-team finding) → best 
 ### 1.2 Durable execution
 - Long runs crash, time out or get preempted. **Checkpoint** state after each step (task list, completed steps, artifacts).
 - **Idempotent steps** with idempotency keys so a resumed run doesn't repeat side effects (payments, emails, PRs).
-- **Resumable sessions** (Agent SDK resume, Managed Agents sessions persist; Resumable Messages for long API calls).
+- **Resumable sessions** (Agent SDK resume, Managed Agents sessions persist; Resumable Messages, in beta, for long API calls).
 - Use a durable orchestrator (e.g., workflow engine / Step Functions) around agent steps when exactly-once semantics matter.
 
 ### 1.3 Architecture selection at scale
@@ -55,8 +56,8 @@ A production situation with evidence (trace, metric, red-team finding) → best 
 | 429 `rate_limit_error` with `retry-after` | Transient capacity | Backoff + jitter, honor header; reduce concurrency |
 | 429 spend cap (no `retry-after`) | Budget | Don't retry; alert, raise limit or shed load |
 | 529 `overloaded_error`, 500, 504 | Transient service | Backoff; **circuit breaker**; fallback model/Region/platform |
-| 400 `invalid_request_error` | Client bug | Don't retry; fix, alert |
-| `stop_reason: refusal` | Safety | Don't loop; return safe message / route to review |
+| 400 `invalid_request_error` | Client bug (or a spend limit you set) | Don't retry; fix or raise the limit, alert |
+| `stop_reason: refusal` | Safety | Don't loop; discard partial output, show a safe message or fall back to another model |
 | `max_tokens` / `model_context_window_exceeded` | Size | Continue, compact or trim; not a retry |
 | `pause_turn` | Normal for server tools | Send back to continue |
 
@@ -193,3 +194,26 @@ Match layers to what the agent can break: input screening → scoped tools and p
 - Raise cache hit rate by moving a breakpoint; confirm in usage fields
 - Hook blocking an irreversible action; red-team it with an injected instruction in a retrieved document
 - Two Claude Code sessions on separate worktrees; merge the results
+
+## Sources
+Checked against public documentation on 29 December 2026.
+- Certification FAQ (all exams are scenario-based multiple choice): https://anthropic-partners.skilljar.com/page/faq-certifications
+- API errors and retries: https://platform.claude.com/docs/en/api/errors
+- Rate limits and spend limits: https://platform.claude.com/docs/en/api/rate-limits
+- Stop reasons: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+- Refusals and fallback: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+- Models overview (pinned IDs, surfaces): https://platform.claude.com/docs/en/about-claude/models/overview
+- Opus 5.6 migration guide (prefill, budgets, forced tool use): https://platform.claude.com/docs/en/models/opus-5-6/migration-guide
+- Prompt caching: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+- Message Batches: https://platform.claude.com/docs/en/build-with-claude/batch-processing
+- Managed Agents overview (scheduled deployments): https://platform.claude.com/docs/en/managed-agents/overview
+- Contextual retrieval: https://www.anthropic.com/news/contextual-retrieval
+- Claude Code monitoring (OpenTelemetry): https://code.claude.com/docs/en/monitoring-usage
+- Claude Code CLI reference: https://code.claude.com/docs/en/cli-reference
+- Claude Code settings precedence: https://code.claude.com/docs/en/settings
+- MCP transports: https://modelcontextprotocol.io/specification/latest/basic/transports
+- OWASP Top 10 for LLM Applications: https://owasp.org/www-project-top-10-for-large-language-model-applications/
+- NIST AI RMF Generative AI Profile (AI 600-1): https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence
+- Community transcription of the v1.0 guide (claude.termidy.com): https://claude.termidy.com/ccdv-p/
+- Community study guide, skill list (claude.termidy.com): https://claude.termidy.com/learn/ccdv-p/
+- Community study guides (preporato on GitHub): https://github.com/preporato/claude-certification-guide

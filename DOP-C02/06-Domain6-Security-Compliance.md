@@ -53,7 +53,7 @@ Classic: allow developers to create IAM roles for their Lambda functions without
   "Statement": [
     { "Sid": "DenyLeaveOrg", "Effect": "Deny", "Action": "organizations:LeaveOrganization", "Resource": "*" },
     { "Sid": "ProtectSecurityServices", "Effect": "Deny",
-      "Action": ["cloudtrail:StopLogging","cloudtrail:DeleteTrail","config:StopConfigurationRecorder","config:DeleteConfigurationRecorder","guardduty:DeleteDetector","guardduty:DisassociateFromMasterAccount","securityhub:DisableSecurityHub"],
+      "Action": ["cloudtrail:StopLogging","cloudtrail:DeleteTrail","config:StopConfigurationRecorder","config:DeleteConfigurationRecorder","guardduty:DeleteDetector","guardduty:DisassociateFromAdministratorAccount","securityhub:DisableSecurityHub"],
       "Resource": "*",
       "Condition": { "ArnNotLike": { "aws:PrincipalArn": "arn:aws:iam::*:role/OrgSecurityAdmin" } } },
     { "Sid": "DenyOutsideApprovedRegions", "Effect": "Deny",
@@ -84,7 +84,7 @@ Classic: allow developers to create IAM roles for their Lambda functions without
 
 ### Credential rotation for machine identities
 
-- **Secrets Manager rotation**: rotation schedule (e.g., every 30 days or cron), **managed rotation** for RDS/Aurora/Redshift/DocumentDB (and RDS-managed master passwords), **Lambda rotation functions** (single-user vs **alternating-users** strategy for zero downtime), steps `createSecret` → `setSecret` → `testSecret` → `finishSecret`, staging labels `AWSCURRENT`/`AWSPENDING`/`AWSPREVIOUS`; rotation Lambda in VPC needs endpoint to Secrets Manager and network to DB.
+- **Secrets Manager rotation**: rotation schedule (e.g., every 30 days or cron), **managed rotation** for service-managed master/admin passwords (RDS, Aurora, Redshift, DocumentDB), **Lambda rotation functions** (single-user vs **alternating-users** strategy for zero downtime), steps `createSecret` → `setSecret` → `testSecret` → `finishSecret`, staging labels `AWSCURRENT`/`AWSPENDING`/`AWSPREVIOUS`; rotation Lambda in VPC needs endpoint to Secrets Manager and network to DB.
 - Apps fetch secrets at runtime with caching (client-side caching libraries) → pick up rotated values.
 - IAM access keys (when unavoidable): Config rule `access-keys-rotated`, automation to rotate and store new key in Secrets Manager; better: replace with roles (IAM Roles Anywhere for on-prem).
 - **STS** temporary credentials everywhere: instance profiles, task roles, OIDC.
@@ -109,14 +109,14 @@ Classic: allow developers to create IAM roles for their Lambda functions without
 | NACLs | Stateless subnet-level, deny rules, ephemeral ports |
 | Route tables | Isolation (no IGW route = private), endpoints routes |
 | **AWS Network Firewall** | Stateful/stateless rules (Suricata), domain filtering, IPS, TLS inspection; central inspection VPC with TGW; managed threat signatures |
-| **AWS WAF** | Web ACLs on CloudFront/ALB/API Gateway/AppSync/Cognito; managed rule groups, rate-based rules, Bot Control, logging to S3/CloudWatch Logs/Firehose |
-| **AWS Shield** | Standard (auto) / Advanced (DRT, cost protection, health-based detection, automatic application-layer mitigation) |
-| **Firewall Manager** | Org-wide policies for WAF, Shield Advanced, SGs, Network Firewall, DNS Firewall, third-party firewalls; auto-apply to new accounts/resources |
+| **AWS WAF** | Web ACLs (shown as protection packs in the new console) on CloudFront/ALB/API Gateway/AppSync/Cognito; managed rule groups, rate-based rules, Bot Control, logging to S3/CloudWatch Logs/Firehose |
+| **AWS Shield** | Standard (auto) / Advanced (Shield Response Team, SRT, formerly DRT; cost protection; health-based detection; L7 protection through the AWS WAF Anti-DDoS managed rule group, which replaces automatic application-layer mitigation by 29 January 2027) |
+| **Firewall Manager** | Org-wide policies for WAF, Shield Advanced, SGs, NACLs, Network Firewall, DNS Firewall, third-party firewalls; auto-apply to new accounts/resources |
 | VPC endpoints + endpoint policies | Private access to AWS services, data perimeter |
 
 ### Certificates and PKI
 
-- **ACM**: public certs (free, auto-renew with DNS validation; email validation needs manual action), private certs from **AWS Private CA**, imported certs (no auto-renew → monitor expiry: `DaysToExpiry` metric, EventBridge `ACM Certificate Approaching Expiration` (45 days before by default), Config rule `acm-certificate-expiration-check`).
+- **ACM**: public certs (free, auto-renew with DNS validation; email validation needs manual action), private certs from **AWS Private CA**, imported certs (no auto-renew → monitor expiry: `DaysToExpiry` metric, EventBridge `ACM Certificate Approaching Expiration` (sent daily from 45 days before expiry for imported and private certs, 30 days for public certs; configurable), Config rule `acm-certificate-expiration-check`).
 - CloudFront certs must be in **us-east-1**; ALB/NLB certs in the LB's Region; multiple certs with SNI.
 - **AWS Private CA** for internal mTLS, service mesh, IoT, code signing; short-lived certificates; **cross-account sharing via RAM**.
 - **CloudHSM** for customer-controlled keys (SSL offload, custom PKI).
@@ -131,7 +131,7 @@ Classic: allow developers to create IAM roles for their Lambda functions without
 
 ### Automating security controls in multi-account/Region
 
-- **Security Hub (CSPM)**: delegated admin, **central configuration** (policies per OU enabling standards/controls), **cross-Region aggregation**, auto-enable new accounts, **automation rules** (update/suppress findings on ingest), custom actions → EventBridge → remediation; standards AWS FSBP, CIS v3, PCI DSS, NIST 800-53, AWS Resource Tagging Standard.
+- **Security Hub (CSPM)**: delegated admin, **Security Hub CSPM declarative policies** in AWS Organizations (per root/OU/account: enablement, standards, controls; the recommended replacement for the legacy **central configuration**), **cross-Region aggregation**, auto-enable new accounts, **automation rules** (update/suppress findings on ingest), custom actions → EventBridge → remediation; standards AWS FSBP, CIS AWS Foundations Benchmark (v5.0.0 recommended; v3.0.0, v1.4.0, v1.2.0 still supported), PCI DSS, NIST 800-53, AWS Resource Tagging Standard.
 - **Organizations**: SCPs, RCPs, declarative policies, tag policies, backup policies.
 - **Control Tower**: controls (preventive/detective/proactive) enabled per OU from the control catalog.
 - **Systems Manager**: Quick Setup org-wide configurations (patch policies, DHMC, Config), Automation multi-account remediation, Session Manager preferences org-wide.
@@ -170,7 +170,7 @@ KMS key policy gotchas: services publishing to encrypted SNS/SQS (EventBridge, C
 
 | Service | What it records |
 |---|---|
-| **CloudTrail** | API calls (who/what/when/where); org trail; data events; Lake; Insights; integrity validation |
+| **CloudTrail** | API calls (who/what/when/where); org trail; data events; Lake (closed to new customers since 31 May 2026); Insights; integrity validation |
 | **AWS Config** | Resource configuration history & relationships; compliance; snapshots to S3; aggregator |
 | **VPC Flow Logs** | IP traffic metadata (accept/reject) at VPC/subnet/ENI; to CloudWatch Logs, S3 (Parquet, partitions), Firehose; custom fields |
 | **CloudFormation drift detection** | Infrastructure changed outside IaC |
@@ -181,12 +181,12 @@ KMS key policy gotchas: services publishing to encrypted SNS/SQS (EventBridge, C
 
 | Service | Detects |
 |---|---|
-| **Amazon GuardDuty** | Threats from CloudTrail management events, VPC Flow Logs, DNS logs (foundational, no agents needed), plus protection plans: S3 data events, EKS audit logs, **Runtime Monitoring** (EKS/ECS/EC2 agent), **Malware Protection** (EBS scans on findings, S3 uploads, AWS Backup), RDS login activity, Lambda network activity; **Extended Threat Detection** (multi-stage attack sequences); findings by type (e.g., `UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS`, `CryptoCurrency:EC2/BitcoinTool.B!DNS`, `Recon:EC2/PortProbeUnprotectedPort`); trusted IP lists/threat lists; suppression rules; findings to EventBridge (every 5 min for updates by default, configurable 15 min/1 h/6 h export to S3) |
+| **Amazon GuardDuty** | Threats from CloudTrail management events, VPC Flow Logs, DNS logs (foundational, no agents needed), plus protection plans: S3 data events, EKS audit logs, **Runtime Monitoring** (EKS/ECS/EC2 agent), **Malware Protection** (EBS scans on findings, S3 uploads, AWS Backup), RDS login activity, Lambda network activity, AI Protection (Bedrock, SageMaker AI); **Extended Threat Detection** (multi-stage attack sequences); findings by type (e.g., `UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS`, `CryptoCurrency:EC2/BitcoinTool.B!DNS`, `Recon:EC2/PortProbeUnprotectedPort`); trusted IP lists/threat lists; suppression rules; new findings go to EventBridge in near real time; updated findings (repeat occurrences) go to EventBridge and the S3 export every 6 h by default (the administrator or standalone account can set 15 min or 1 h); findings kept 90 days |
 | **Amazon Inspector** | Software vulnerabilities (CVEs) and network reachability for EC2, ECR, Lambda; code security |
 | **IAM Access Analyzer** | External/internal/unused access |
 | **AWS Config** | Misconfigurations (e.g., `s3-bucket-public-read-prohibited`, `s3-bucket-server-side-encryption-enabled`, `restricted-ssh`, `iam-root-access-key-check`, `mfa-enabled-for-iam-console-access`, `cloudtrail-enabled`, `encrypted-volumes`, `rds-storage-encrypted`, `vpc-flow-logs-enabled`) |
 | **Amazon Detective** | Investigation graph from CloudTrail, Flow Logs, GuardDuty, EKS audit logs — root cause and scope |
-| **Security Hub** | Aggregation, standards checks, correlation, prioritization |
+| **Security Hub CSPM** (formerly Security Hub) | Aggregation, standards checks; the newer **AWS Security Hub** (GA December 2025) adds correlation and risk prioritization |
 | **Macie** | Sensitive data exposure in S3 |
 
 ### Common cloud threats → controls
@@ -203,7 +203,7 @@ KMS key policy gotchas: services publishing to encrypted SNS/SQS (EventBridge, C
 
 ### Robust auditing implementation
 
-1. Org CloudTrail (all Regions, management + needed data events) → Log Archive S3 (SSE-KMS, Object Lock, bucket policy deny delete, log file validation) + CloudWatch Logs for alerting; CloudTrail Lake for queries.
+1. Org CloudTrail (all Regions, management + needed data events) → Log Archive S3 (SSE-KMS, Object Lock, bucket policy deny delete, log file validation) + CloudWatch Logs for alerting; Athena or CloudWatch for queries (CloudTrail Lake only if you already use it).
 2. Config recorder all accounts/Regions → aggregator; conformance packs.
 3. VPC Flow Logs on all VPCs (Config rule + remediation to enable).
 4. GuardDuty, Security Hub, Inspector, Macie, Detective org-wide with delegated admin in Security Tooling account.
@@ -221,7 +221,7 @@ KMS key policy gotchas: services publishing to encrypted SNS/SQS (EventBridge, C
 
 - Athena on CloudTrail/Flow Logs/WAF logs in S3; CloudTrail Lake SQL; Logs Insights; Security Hub insights; Detective investigations; OpenSearch Security Analytics; Security Lake + Athena/SIEM.
 
-Example CloudTrail Lake query:
+Example CloudTrail Lake query (for existing Lake customers):
 ```sql
 SELECT eventTime, userIdentity.arn, eventName, sourceIPAddress, errorCode
 FROM <event_data_store_id>
@@ -244,13 +244,13 @@ ORDER BY eventTime DESC
 | Rotate RDS password with zero downtime | Secrets Manager alternating-users rotation |
 | Enforce MFA for IAM users | Deny-unless-`aws:MultiFactorAuthPresent` policy |
 | Stop anyone disabling GuardDuty/CloudTrail | SCP with exception for security role |
-| Enable Security Hub standards in all accounts/Regions automatically | Security Hub delegated admin + central configuration |
+| Enable Security Hub standards in all accounts/Regions automatically | Security Hub CSPM delegated admin + Security Hub CSPM declarative policy in Organizations (replaces the legacy central configuration) |
 | Manage WAF/SG policies org-wide | Firewall Manager |
 | Discover PII in S3 org-wide | Macie automated sensitive data discovery |
 | Imported cert expiring | ACM expiry EventBridge event / Config rule → notify |
 | Instance credentials used from outside AWS | GuardDuty `InstanceCredentialExfiltration` → revoke sessions (`AWSRevokeOlderSessions` policy), rotate |
 | Investigate scope of a finding | Amazon Detective |
-| Who changed SG yesterday | CloudTrail (event history / Lake), Config timeline |
+| Who changed SG yesterday | CloudTrail (event history / Lake for existing Lake customers), Config timeline |
 | Detect unexpected network flows to known bad IPs | GuardDuty (Flow Logs + threat intel) |
 | Infrastructure changed outside CFN | Drift detection (Config rule `cloudformation-stack-drift-detection-check`) |
 | Log files must be tamper-evident | CloudTrail log file integrity validation + Object Lock |
@@ -262,4 +262,35 @@ ORDER BY eventTime DESC
 3. Secrets Manager rotation for an RDS database; observe `AWSPENDING`/`AWSCURRENT`.
 4. GuardDuty sample findings → EventBridge → Lambda quarantine.
 5. Macie job on a bucket with sample PII.
-6. CloudTrail Lake query for IAM changes.
+6. CloudTrail Lake query for IAM changes (existing Lake customers only; otherwise query CloudTrail logs in S3 with Athena).
+
+## Sources
+
+Checked against public documentation on 29 December 2026.
+
+- Exam guide, Domain 6: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain6.html
+- Service control policies (effects, service-linked roles, management account): https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html
+- IAM roles for OIDC and GitHub Actions: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html
+- GuardDuty actions (Service Authorization Reference): https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonguardduty.html
+- Secrets Manager rotation strategies: https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotation-strategy.html
+- Secrets Manager managed rotation: https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_managed.html
+- IMDS options and hop limit: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html
+- Firewall Manager: https://docs.aws.amazon.com/waf/latest/developerguide/fms-chapter.html
+- Shield Advanced moves to the Anti-DDoS managed rule group: https://aws.amazon.com/blogs/security/aws-shield-advanced-is-embracing-the-aws-waf-anti-ddos-managed-rule-group-what-changes-and-how-to-prepare/
+- How AWS WAF works (protection packs): https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works.html
+- ACM EventBridge events: https://docs.aws.amazon.com/acm/latest/userguide/supported-events.html
+- ACM managed renewal: https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html
+- CloudFront certificate requirements (us-east-1): https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html
+- S3 Block Public Access at organization level: https://aws.amazon.com/about-aws/whats-new/2025/11/amazon-s3-block-public-access-organization-level-enforcement/
+- Security Hub CSPM standards: https://docs.aws.amazon.com/securityhub/latest/userguide/standards-reference.html
+- Security Hub CSPM CIS versions: https://docs.aws.amazon.com/securityhub/latest/userguide/cis-aws-foundations-benchmark.html
+- Security Hub CSPM declarative policies (replace central configuration): https://docs.aws.amazon.com/securityhub/latest/userguide/accounts-orgs-policies.html
+- AWS Security Hub general availability: https://aws.amazon.com/about-aws/whats-new/2025/12/security-hub-near-real-time-risk-analytics/
+- SNS encryption with AWS service event sources: https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html
+- GuardDuty features and protection plans: https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html
+- GuardDuty EventBridge notification frequency: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html
+- GuardDuty findings export frequency: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_exportfindings.html
+- GuardDuty finding types: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-active.html
+- Revoke role sessions (AWSRevokeOlderSessions): https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html
+- CloudTrail Lake availability change: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-lake-service-availability-change.html
+- AWS Config managed rules list: https://docs.aws.amazon.com/config/latest/developerguide/managed-rules-by-aws-config.html

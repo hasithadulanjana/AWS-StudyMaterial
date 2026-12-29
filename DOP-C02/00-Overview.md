@@ -10,7 +10,7 @@ Source: official exam guide, https://docs.aws.amazon.com/aws-certification/lates
 | Types | Multiple choice, multiple response |
 | Duration | 180 minutes |
 | Score | Scaled 100–1,000, pass at 750, compensatory |
-| Target | 2+ years provisioning, operating and managing AWS environments; SDLC and scripting experience |
+| Target | 2+ years provisioning, operating and managing AWS environments; experience with the SDLC and programming and/or scripting |
 
 ## Domains and weights
 
@@ -27,10 +27,10 @@ Practice scenarios: [07-Practice-Scenarios.md](07-Practice-Scenarios.md)
 
 ## Out of scope (per guide)
 
-- Advanced networking (routing algorithms, failover techniques)
-- Deep security recommendations for developers
-- Designing, querying and optimizing databases
-- Full-stack application code
+- Possess advanced networking knowledge (for example, advanced routing algorithms, failover techniques)
+- Provide deep-level security recommendations to developers
+- Design, query, and optimize the performance of databases
+- Develop full-stack application code
 
 ## In-scope services that are retired or changed — how to treat them
 
@@ -38,15 +38,15 @@ The DOP-C02 in-scope list still names some services whose status changed after t
 
 | Service | Status | Exam approach |
 |---|---|---|
-| **AWS OpsWorks** (Stacks, Chef Automate, Puppet Enterprise) | End of life May 2024 | Know what it was (Chef/Puppet configuration management, lifecycle events). For new designs pick **Systems Manager State Manager / Automation** |
+| **AWS OpsWorks** (Stacks, Chef Automate, Puppet Enterprise) | End of life May 2024; all variants disabled for new and existing customers | Know what it was (Chef/Puppet configuration management, lifecycle events). For new designs pick **Systems Manager State Manager / Automation** |
 | **AWS CodeStar** | Discontinued July 2024 | Don't choose it; use CodePipeline + CodeBuild + CodeConnections |
-| **AWS CodeCommit** | Closed to new customers July 2024, **returned to GA 24 Nov 2025** | Valid answer again; questions may also use GitHub via **CodeConnections** (formerly CodeStar Connections) |
-| **Amazon CodeGuru Reviewer** | AWS announced an availability change (no longer open to new customers); check the service docs for exact dates | Prefer **Amazon Inspector code security** / Amazon Q Developer for code scanning in new designs |
-| **AWS Proton** | AWS announced its discontinuation; check the Proton docs for the end-of-support date | Know concept (platform templates); prefer CDK/Service Catalog patterns |
+| **AWS CodeCommit** | Closed to new customers July 2024, **returned to GA 24 Nov 2025**; not on the current in-scope list | Valid answer again; questions may also use GitHub via **CodeConnections** (formerly CodeStar Connections) |
+| **Amazon CodeGuru Reviewer** | In maintenance: no new repository associations since 7 Nov 2025 (announced 7 Oct 2025); existing associations keep working | Prefer **Amazon Inspector code security** / Amazon Q Developer for code scanning in new designs |
+| **AWS Proton** | Discontinued: support ended 7 Oct 2026 (console and Proton resources no longer available; deployed infrastructure stays) | Know concept (platform templates); prefer CDK/Service Catalog patterns |
 | **AWS Fault Injection Simulator** | Renamed **AWS Fault Injection Service** | Same service |
 | **Amazon Kinesis Data Firehose** | Renamed **Amazon Data Firehose** | Same service |
 | **Security Hub** | Posture checks are now **Security Hub CSPM**; "AWS Security Hub" is the unified risk service (Dec 2025) | Findings aggregation/standards questions → Security Hub (CSPM) |
-| **AWS Application Migration Service** | Renamed **AWS Transform MGN** | Rarely on DOP |
+| **AWS Application Migration Service** | Renamed **AWS Transform MGN** (June 2026); not on the in-scope list | Rarely on DOP |
 
 Exam questions are usually written against the guide's era, so expect OpsWorks/CodeCommit/CodeGuru names to appear. When a retired service and a current service both satisfy the scenario, prefer the current one.
 
@@ -79,3 +79,23 @@ Exam questions are usually written against the guide's era, so expect OpsWorks/C
 8. Systems Manager Patch Manager, State Manager, Parameter Store, Session Manager
 9. Elastic Beanstalk deployment policies
 10. Lambda aliases + CodeDeploy canary; ECS blue/green
+
+## Sources
+
+Checked against public documentation on 29 December 2026.
+
+- Exam guide: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02.html
+- In-scope services: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/dop-02-in-scope-services.html
+- Exam page: https://aws.amazon.com/certification/certified-devops-engineer-professional/
+- Services in full shutdown: https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html
+- Services in maintenance: https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html
+- OpsWorks Stacks end of life: https://aws.amazon.com/blogs/mt/seamlessly-off-board-from-aws-opsworks-stacks-by-detaching-resources/
+- OpsWorks disabled for all customers: https://docs.aws.amazon.com/sdk-for-sap-abap/v1/api/latest/owc/index.html
+- CodeCommit returns to GA: https://aws.amazon.com/blogs/devops/aws-codecommit-returns-to-general-availability/
+- CodeGuru Reviewer availability change: https://docs.aws.amazon.com/codeguru/latest/reviewer-ug/codeguru-reviewer-availability-change.html
+- Proton end of support: https://aws.amazon.com/proton/
+- Fault Injection Service: https://docs.aws.amazon.com/fis/latest/userguide/what-is.html
+- Data Firehose rename: https://aws.amazon.com/about-aws/whats-new/2024/02/amazon-data-firehose-formerly-kinesis-data-firehose/
+- Security Hub GA: https://aws.amazon.com/about-aws/whats-new/2025/12/security-hub-near-real-time-risk-analytics/
+- Security Hub CSPM: https://aws.amazon.com/security-hub/cspm/features/
+- AWS Transform MGN rename: https://aws.amazon.com/about-aws/whats-new/2026/06/aws-transform-mgn-rebrand/

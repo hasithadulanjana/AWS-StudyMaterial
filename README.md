@@ -1,11 +1,11 @@
 # AWS Professional Certification Study Material
 
-Two separate study sets, written against the official AWS exam guides (docs.aws.amazon.com/aws-certification) and current AWS documentation and announcements.
+Two separate AWS study sets, written against the official AWS exam guides (docs.aws.amazon.com/aws-certification) and current AWS documentation and announcements.
 
 | Folder | Exam | Status when written |
 |---|---|---|
 | [SAP-C03/](SAP-C03/00-Overview.md) | AWS Certified Solutions Architect - Professional (SAP-C03) | Live from **17 Nov 2026**. SAP-C02 was available until 16 Nov 2026 |
-| [DOP-C02/](DOP-C02/00-Overview.md) | AWS Certified DevOps Engineer - Professional (DOP-C02) | Current version. No DOP-C03 was listed on the AWS Certification "coming soon" page |
+| [DOP-C02/](DOP-C02/00-Overview.md) | AWS Certified DevOps Engineer - Professional (DOP-C02) | Current version. No DOP-C03 is listed on the AWS Certification "coming soon" page (checked 29 Dec 2026) |
 
 Both exams have 65 scored and 10 unscored questions (multiple choice and multiple response), a scaled score of 100–1,000, a pass mark of 750, and compensatory scoring: you pass on the overall score, not per domain.
 
@@ -41,9 +41,12 @@ Both exams have 65 scored and 10 unscored questions (multiple choice and multipl
 
 ## Official sources (re-check before your exam)
 
+Checked against public documentation on 29 December 2026.
+
 - SAP-C03 exam guide: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03.html
 - SAP-C03 PDF: https://docs.aws.amazon.com/pdfs/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03.pdf
 - SAP-C02 vs SAP-C03 comparison: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/sap-03-comparison.html
+- SAP-C03 in-scope and out-of-scope services: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/sap-03-in-scope-services.html
 - DOP-C02 exam guide: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02.html
 - Upcoming exam changes: https://aws.amazon.com/certification/coming-soon/
 

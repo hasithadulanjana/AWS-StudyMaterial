@@ -1,6 +1,6 @@
 # SAP-C03 Domain 1 — Architecture Design and Implementation Built for the Cloud (25%)
 
-Exam guide tasks: 1.1 cloud-native architectures, 1.2 AI/ML integration, 1.3 hybrid integration, 1.4 network architectures, 1.5 data, storage and databases.
+Exam guide tasks: 1.1 Design architectures built for the cloud. 1.2 Integrate AI and ML services into architectures. 1.3 Design hybrid cloud integration patterns. 1.4 Design network architectures. 1.5 Design data, storage, and database architectures.
 
 ---
 
@@ -21,7 +21,7 @@ Exam guide tasks: 1.1 cloud-native architectures, 1.2 AI/ML integration, 1.3 hyb
 
 Key facts:
 - **SQS**: visibility timeout default 30 s (max 12 h); retention 1 min–14 days (default 4 days); long polling up to 20 s; max message size raised to 1 MiB in 2025 (larger payloads → S3 + pointer, "claim check" pattern); DLQ via redrive policy (`maxReceiveCount`); DLQ redrive back to source queue.
-- **SQS FIFO throughput**: 300 msg/s per API action without batching, 3,000 with batching; **high-throughput mode** for much higher rates (partitions by message group). Use many message group IDs to parallelise.
+- **SQS FIFO throughput**: 300 msg/s per API action without batching, 3,000 with batching; **high-throughput mode** for much higher rates (partitions by message group; up to 70,000 TPS per API action in the largest Regions, lower elsewhere). Use many message group IDs to parallelise.
 - **Idempotency** is your job with at-least-once services: store a processed-message key (DynamoDB conditional write, `attribute_not_exists`), or use Powertools for AWS Lambda idempotency utility.
 - **Kinesis shard**: 1 MB/s or 1,000 records/s write; 2 MB/s read shared across consumers, or 2 MB/s **per consumer** with **enhanced fan-out**. Retention 24 h default up to 365 days. On-demand capacity mode removes shard management. Hot shards = bad partition key.
 - **SNS → SQS fan-out** is the classic pattern: one event, independent queues per consumer, each with its own retries and DLQ. Use **SNS subscription filter policies** so each queue receives only relevant messages.
@@ -82,7 +82,7 @@ Step Functions essentials: `Retry` with `BackoffRate`/`MaxAttempts`/`JitterStrat
 | **Amazon VPC Lattice** | Managed application networking: service networks, services, target groups (EC2, IP, Lambda, ECS, EKS via Gateway API controller, ALB). IAM **auth policies** (SigV4), cross-VPC and cross-account (share via **RAM**) **without** VPC peering/TGW, works with overlapping CIDRs | Many microservices across many VPCs/accounts, mixed compute types, want IAM auth between services |
 | **ECS Service Connect** | ECS-native service discovery + proxy (Envoy managed by ECS) using Cloud Map namespaces, with traffic metrics, retries, timeouts | ECS-only microservices needing discovery, resilience and telemetry with minimal effort |
 | **AWS Cloud Map** | Service registry (DNS/API discovery) | Discovery only |
-| AWS App Mesh | Envoy-based mesh | **Being discontinued (end of support 30 Sep 2026)** — migrate to Service Connect or VPC Lattice; do not choose for new designs |
+| AWS App Mesh | Envoy-based mesh | **Discontinued: support ended 30 Sep 2026** and the console and resources are no longer accessible. Migrate to Service Connect or VPC Lattice; never choose it for new designs |
 
 ### 1.1.8 Container image management (ECR)
 
@@ -90,14 +90,14 @@ Step Functions essentials: `Retry` with `BackoffRate`/`MaxAttempts`/`JitterStrat
 - **Lifecycle policies**: expire untagged images after N days, keep last N tagged images → storage cost control.
 - **Tag immutability** to prevent overwriting `:prod`/`:v1.2`; prefer immutable digests in deployments.
 - **Replication**: cross-Region and cross-account (registry-level replication rules).
-- **Pull-through cache** for Docker Hub, Quay, GitHub, ECR Public, Kubernetes registry — avoids rate limits and keeps images private.
-- **Image signing**: AWS Signer with Notation; verify in EKS with an admission controller (e.g., Kyverno/Ratify) and in ECS via policy checks in the pipeline.
+- **Pull-through cache** for ECR Public, Kubernetes registry, Quay, Docker Hub, GitHub, GitLab, Azure Container Registry, Chainguard, and another private ECR registry (cross-account/Region) — avoids rate limits and keeps images private.
+- **Image signing**: ECR **managed signing** (signs on push with AWS Signer, recommended) or manual signing with Notation + AWS Signer; verify in EKS with an admission controller (e.g., Kyverno/Ratify) and in ECS via policy checks in the pipeline.
 - Repository policies for cross-account pull; KMS encryption.
 
 ### 1.1.9 Auto scaling for serverless and containers
 
-- **Lambda**: account concurrency (default 1,000 per Region, raise via quota); **reserved concurrency** (guarantee and cap for a function, protects downstream DBs); **provisioned concurrency** (pre-initialized, removes cold starts; can be scaled with Application Auto Scaling, scheduled or target tracking); **SnapStart** (Java, Python, .NET) to cut cold start.
-- **Application Auto Scaling** scales: ECS services, DynamoDB tables/GSIs, Aurora replicas, Lambda provisioned concurrency, SageMaker AI endpoint variants, EMR, Spot Fleet, MSK storage, Comprehend, ElastiCache, Keyspaces, WorkSpaces pools, custom resources.
+- **Lambda**: account concurrency (default 1,000 per Region, new accounts start lower, raise via quota); **reserved concurrency** (guarantee and cap for a function, protects downstream DBs); **provisioned concurrency** (pre-initialized, removes cold starts; can be scaled with Application Auto Scaling, scheduled or target tracking); **SnapStart** (Java 11+, Python 3.12+, .NET 8+) to cut cold start.
+- **Application Auto Scaling** scales: ECS services, DynamoDB tables/GSIs, Aurora replicas, Lambda provisioned concurrency, SageMaker AI endpoint variants, EMR, Spot Fleet, MSK storage, Comprehend, ElastiCache, Keyspaces, Neptune, WorkSpaces pools, WorkSpaces Applications (formerly AppStream 2.0) fleets, custom resources.
 - **ECS service auto scaling**: target tracking on CPU/memory/`ALBRequestCountPerTarget`, step scaling, scheduled. Cluster capacity via capacity provider managed scaling.
 - **EKS**: **HPA** (pods by CPU/memory/custom metrics), **VPA**, **Cluster Autoscaler** (scales node groups/ASGs) vs **Karpenter** (provisions right-sized nodes directly, faster, consolidation, Spot diversification). KEDA for event-driven pod scaling (e.g., SQS queue depth).
 - Queue-based scaling: scale on **backlog per instance** = `ApproximateNumberOfMessagesVisible / running tasks` vs target.
@@ -122,14 +122,14 @@ API Gateway limits to remember: integration timeout default 29 s (can be raised 
 |---|---|---|
 | Runtime | JavaScript (lightweight) | Node.js, Python |
 | Triggers | Viewer request / viewer response only | Viewer + origin request/response |
-| Execution time | Sub-millisecond | Up to 5 s (viewer) / 30 s (origin) |
-| Network/body access | No network calls, no body | Network calls, request body access |
+| Execution time | Sub-millisecond | Up to 30 s for viewer and origin events (older material says 5 s for viewer events) |
+| Network/body access | One network call per invocation, only to an origin on the same distribution (added Nov 2026); no body access | Network calls to any destination, request body access |
 | Scale/cost | Millions req/s, cheapest | Higher cost |
 | Use | Header rewrites, URL redirects, cache-key normalization, simple auth token checks, A/B cookies | Auth calls to external IdP, origin selection by content, image transforms, SSR |
 
 - **CloudFront KeyValueStore**: low-latency key-value data for CloudFront Functions (redirect maps, feature flags).
 - **Origin Access Control (OAC)** to lock S3 origins (replaces OAI; supports SSE-KMS). For custom origins: custom header secret + WAF, or **VPC origins** (CloudFront to private ALB/NLB/EC2 in private subnets).
-- **Origin groups** for origin failover (on specific status codes; for GET/HEAD/OPTIONS).
+- **Origin groups** for origin failover (on configured status codes; connection failures and timeouts count when 503/504 are selected; GET/HEAD/OPTIONS only).
 - Signed URLs (single file) vs signed cookies (many files). Field-level encryption for sensitive form fields.
 - **Global Accelerator** for non-HTTP (TCP/UDP), static anycast IPs, fast regional failover — it does **not** cache.
 
@@ -137,7 +137,7 @@ API Gateway limits to remember: integration timeout default 29 s (can be raised 
 
 - **API Gateway WebSocket APIs** + Lambda + DynamoDB connection table.
 - **AWS AppSync** GraphQL subscriptions / **AppSync Events** for serverless WebSocket pub/sub.
-- **IoT Core** MQTT is out of the C03 in-scope list; prefer the above.
+- **IoT Core** MQTT is not on the C03 in-scope list (AppSync is not listed either; the list is non-exhaustive). The guide's own example is API Gateway WebSocket APIs.
 - Push fan-out at scale: SNS → SQS; stream: Kinesis/MSK.
 
 ### 1.1.13 Multi-tenant SaaS isolation
@@ -152,25 +152,25 @@ Isolation mechanisms:
 - **Tenant context** from **Cognito** (custom attribute / groups in JWT, or one user pool per tenant), passed through API Gateway authorizer.
 - **ABAC with dynamically scoped credentials**: assume a role with session tags (`tenant_id`) and policies using `${aws:PrincipalTag/tenant_id}` — e.g., DynamoDB `dynamodb:LeadingKeys` condition, S3 prefix per tenant.
 - **Row-level security (RLS)** in Aurora/RDS PostgreSQL (`CREATE POLICY ... USING (tenant_id = current_setting('app.tenant'))`), Redshift RLS, Lake Formation row/cell filters.
-- **Tenant-specific KMS keys** (per-tenant CMK) for cryptographic isolation and crypto-shredding on offboarding.
+- **Tenant-specific KMS keys** (per-tenant customer managed key, formerly called CMK) for cryptographic isolation and crypto-shredding on offboarding.
 - Throttling per tenant: API Gateway usage plans per tenant API key. Cost per tenant: tags + split cost allocation, or metered usage events.
 - Account-per-tenant with **Organizations** for regulated or large tenants.
 
 ---
 
-## Task 1.2 — Integrate AI and ML services
+## Task 1.2 — Integrate AI and ML services into architectures
 
 ### 1.2.1 Generative AI with Amazon Bedrock
 
-- Fully managed access to foundation models (Anthropic Claude, Amazon Nova, Meta Llama, Mistral, Cohere, AI21, DeepSeek, OpenAI open-weight and others) through `InvokeModel` / **`Converse`** API (unified across models) and streaming variants.
+- Fully managed access to foundation models (Anthropic Claude, Amazon Nova, Meta Llama, Mistral, Cohere, AI21, DeepSeek, OpenAI and others) through `InvokeModel` / **`Converse`** API (unified across models) and streaming variants.
 - **Inference options**:
   - On-demand (pay per token).
-  - **Cross-Region inference profiles** (geographic, e.g., US/EU/APAC, or global): Bedrock routes requests to other Regions in the profile for higher throughput/availability; no extra routing charge. Check data residency: geographic profiles keep processing within that geography.
-  - **Provisioned Throughput** (model units, commitment) for guaranteed capacity and required for custom models.
+  - **Cross-Region inference profiles** (geographic, e.g., US/EU/APAC, or global): Bedrock routes requests to other Regions in the profile for higher throughput/availability; no extra routing charge, and global profiles are priced about 10% lower. Check data residency: geographic profiles keep processing within that geography.
+  - **Provisioned Throughput** (model units, commitment) for guaranteed capacity. Custom models use Provisioned Throughput or, for supported models, an on-demand custom model deployment.
   - **Batch inference**: asynchronous jobs from S3, discounted compared with on-demand (≈50% for supported models).
-  - Service tiers (Priority / Standard / Flex) for latency vs cost trade-offs on supported models.
+  - Service tiers (Reserved / Priority / Standard / Flex): Reserved reserves tokens-per-minute capacity for 1 or 3 months, Priority costs more for faster responses, Flex is discounted for latency-tolerant work. Support varies by model.
 - **Prompt caching** reduces latency and cost for repeated long prefixes (system prompts, documents).
-- **Intelligent prompt routing** routes between models in a family by prompt complexity.
+- **Intelligent prompt routing** routes each request between models in the same family based on predicted response quality and cost.
 - **Security/networking**: IAM per model ARN (`bedrock:InvokeModel` on specific `foundation-model/...` or inference profile ARNs), **VPC interface endpoints (PrivateLink)**, KMS for customer data, data is not used to train base models.
 - **Multi-account patterns**: central "AI platform" account exposing Bedrock through API Gateway/Lambda with per-team quotas, or each workload account calling Bedrock directly with SCPs restricting allowed models/Regions (`bedrock:InvokeModel` deny unless model ARN in allow list). **Application inference profiles** with tags for per-team cost allocation.
 - **Model invocation logging** to CloudWatch Logs and/or S3 (prompts and responses) — required for audit (Domain 2).
@@ -186,6 +186,7 @@ Isolation mechanisms:
   - **Code Interpreter** and **Browser** tools — sandboxed execution and web interaction.
   - **Observability** — traces/metrics via CloudWatch (OpenTelemetry).
   - **Policy** — deterministic controls over what tools agents may call.
+  - Newer services: **Harness** (managed agent loop in one API call), **Evaluations** (agent quality scoring), **Optimization** (recommendations and A/B tests), **Registry** (catalog of agents, MCP servers and tools) and **Payments**.
 - Pattern: user → API → AgentCore Runtime agent → Gateway tools (Lambda/APIs) + Knowledge Base retrieval; Identity for delegated OAuth; Guardrails on model I/O; Step Functions for human approval of high-risk actions.
 
 ### 1.2.3 ML inference with SageMaker AI
@@ -203,8 +204,8 @@ Isolation mechanisms:
 
 ### 1.2.4 RAG (Retrieval-Augmented Generation)
 
-- **Bedrock Knowledge Bases**: managed ingestion (data sources: S3, Confluence, SharePoint, Salesforce, web crawler, custom), chunking (fixed, hierarchical, semantic, none, custom Lambda), embeddings (Titan / Cohere), vector store, retrieval APIs (`Retrieve`, `RetrieveAndGenerate`), metadata filtering, reranking, citations.
-- **Vector store options**: **OpenSearch Serverless** (default quick-create), **Amazon S3 Vectors** (lowest cost for large, less latency-sensitive corpora), **Aurora PostgreSQL (pgvector)**, Neptune Analytics (GraphRAG), OpenSearch managed clusters, plus partners (Pinecone, Redis Enterprise, MongoDB Atlas).
+- **Bedrock Knowledge Bases** come in two types. A **Bedrock Managed Knowledge Base** (AWS's recommended option) runs the datastore, embeddings and reranking for you, adds agentic retrieval and has 7 native connectors (S3, SharePoint, Confluence, Web Crawler, Google Drive, OneDrive, custom). A **customer-managed knowledge base** uses a vector store you choose: since 30 Sep 2026 you can create only S3 and custom connectors on it (existing Confluence, SharePoint, Salesforce and Web Crawler connectors keep working). Customer-managed features: chunking (default, fixed, hierarchical, semantic, none, custom Lambda), embeddings (Titan / Cohere), retrieval APIs (`Retrieve`, `RetrieveAndGenerate`), metadata filtering, reranking, citations.
+- **Vector store options** (customer-managed KBs): **OpenSearch Serverless**, **Amazon S3 Vectors** (cost-optimized; suits large corpora with less frequent queries), **Aurora PostgreSQL (pgvector)**, Neptune Analytics (GraphRAG), OpenSearch managed clusters, plus partners (Pinecone, Redis Enterprise Cloud, MongoDB Atlas). Quick-create is available for OpenSearch Serverless, Aurora PostgreSQL Serverless, Neptune Analytics and S3 Vectors.
 - **Structured data**: Knowledge Bases can generate SQL against Redshift (natural-language-to-SQL).
 - Ingestion strategy: sync jobs when sources change (event-driven via EventBridge/S3 events), metadata files for filtering per tenant/department, document-level access control via metadata filters.
 - Retrieval tuning: chunk size/overlap, hybrid search (semantic + keyword), number of results, reranker models, query decomposition.
@@ -212,14 +213,14 @@ Isolation mechanisms:
 
 ---
 
-## Task 1.3 — Hybrid cloud integration
+## Task 1.3 — Design hybrid cloud integration patterns
 
 ### 1.3.1 Hybrid connectivity with redundancy
 
 **AWS Direct Connect (DX)**
 - Dedicated connections 1, 10, 100 Gbps (400 Gbps in select locations); hosted connections from partners 50 Mbps–25 Gbps.
 - **Virtual interfaces**: *Private VIF* (one VPC via VGW, or many via DX Gateway), *Transit VIF* (to TGW via DX Gateway), *Public VIF* (AWS public endpoints such as S3, plus VPN over public VIF).
-- **Direct Connect Gateway**: global; connect DX to VGWs/TGWs in any Region (not China). Does not route VPC-to-VPC.
+- **Direct Connect Gateway**: global; connect DX to VGWs, TGWs or a Cloud WAN core network in any Region (not China). Does not route VPC-to-VPC (one exception: an on-premises supernet advertised over the same VIF).
 - **SiteLink**: send traffic between your on-prem sites over the AWS backbone through DX locations.
 - **Encryption**: DX is not encrypted by default. Options: **MACsec** (layer 2, on dedicated 10/100/400 Gbps at supported locations) or **Site-to-Site VPN over DX** (IPsec, public VIF or private IP VPN over transit VIF).
 - **Resiliency models** (DX Resiliency Toolkit):
@@ -230,13 +231,13 @@ Isolation mechanisms:
 - **LAG** bundles connections at one location (not cross-location redundancy).
 
 **AWS Site-to-Site VPN**
-- 2 IPsec tunnels per connection (each to a different AWS endpoint). Standard tunnel ~1.25 Gbps; **Large bandwidth tunnels** for higher throughput on TGW/Cloud WAN attachments.
+- 2 IPsec tunnels per connection (each to a different AWS endpoint). Standard tunnel ~1.25 Gbps; **Large bandwidth tunnels** (up to 5 Gbps per tunnel) only on TGW/Cloud WAN attachments.
 - Terminate on **VGW** (single VPC) or **TGW** (many VPCs; **ECMP** across multiple VPN connections aggregates bandwidth — not supported on VGW).
 - **Accelerated VPN** routes through Global Accelerator edge locations (TGW only).
 - Dynamic (BGP) vs static routing. **AWS Client VPN** for users (OpenVPN-based).
 
 **Transit Gateway (TGW)**
-- Regional hub for VPCs, VPN, DX (transit VIF), Connect (GRE + BGP SD-WAN), peering (inter-Region, static routes).
+- Regional hub for VPCs, VPN, DX (transit VIF), Connect (GRE + BGP SD-WAN), peering (intra- or inter-Region, static routes).
 - Multiple **route tables** with associations and propagations → segmentation (prod / non-prod / shared / inspection).
 - **Appliance mode** on the inspection VPC attachment keeps flows symmetric through stateful firewalls across AZs.
 - Share with other accounts via **RAM**. Charges: per attachment-hour + per-GB processed.
@@ -250,7 +251,7 @@ Isolation mechanisms:
 | Need | Service |
 |---|---|
 | Online bulk/periodic copy NFS/SMB/HDFS/object → S3/EFS/FSx (or between AWS storage, or other clouds) | **AWS DataSync** (agent on-prem, scheduling, integrity checks, bandwidth throttling, encryption in transit, over DX/VPN/internet; enhanced mode for higher scale) |
-| On-prem apps need local file/block access backed by AWS | **AWS Storage Gateway**: *S3 File Gateway* (NFS/SMB → S3 objects), *FSx File Gateway* (local cache for FSx for Windows), *Volume Gateway* (iSCSI; cached or stored volumes, EBS snapshots), *Tape Gateway* (VTL to S3/Glacier for backup software) |
+| On-prem apps need local file/block access backed by AWS | **AWS Storage Gateway**: *S3 File Gateway* (NFS/SMB → S3 objects), *FSx File Gateway* (local cache for FSx for Windows; no longer available to new customers since 28 Oct 2024), *Volume Gateway* (iSCSI; cached or stored volumes, EBS snapshots), *Tape Gateway* (VTL to S3/Glacier for backup software) |
 | Partners exchanging files via SFTP/FTPS/FTP/AS2 | **AWS Transfer Family** (managed endpoints to S3/EFS, custom IdP via Lambda, managed workflows, SFTP connectors to remote servers) |
 | Offline physical transfer of very large datasets | **AWS Data Transfer Terminal** (physical locations where you bring storage devices to upload at high speed into AWS) |
 | Database replication | **AWS DMS** with CDC |
@@ -287,7 +288,7 @@ Isolation mechanisms:
 
 ---
 
-## Task 1.4 — Network architectures
+## Task 1.4 — Design network architectures
 
 ### 1.4.1 Multi-VPC connectivity
 
@@ -320,13 +321,13 @@ Isolation mechanisms:
   - *Centralized*: inspection VPC attached to TGW (enable **appliance mode**), or Cloud WAN service insertion. Also TGW-native firewall attachment option.
   - *Combined* with a centralized egress VPC (NAT GWs).
 - **Gateway Load Balancer**: bump-in-the-wire for third-party appliances (Palo Alto, Fortinet, Check Point) with GWLB endpoints in route tables.
-- **AWS WAF**: on CloudFront, ALB, API Gateway, AppSync, Cognito, App Runner, Verified Access. Managed rule groups (Core rule set, Known bad inputs, SQLi, IP reputation, Bot Control, Account Takeover Prevention, Account Creation Fraud Prevention), rate-based rules, geo match, CAPTCHA/Challenge. Manage centrally with **Firewall Manager**.
-- **AWS Shield Standard** (free, L3/L4) vs **Shield Advanced** (cost protection, DDoS response team, L7 auto mitigation with WAF, health-based detection, per-org subscription).
+- **AWS WAF**: on CloudFront, ALB, API Gateway REST APIs, AppSync, Cognito, App Runner, Verified Access, Amplify, AgentCore Gateway. Managed rule groups (Core rule set, Known bad inputs, SQLi, IP reputation, Bot Control, Account Takeover Prevention, Account Creation Fraud Prevention), rate-based rules, geo match, CAPTCHA/Challenge. Manage centrally with **Firewall Manager**.
+- **AWS Shield Standard** (free, L3/L4) vs **Shield Advanced** (cost protection, Shield Response Team (SRT, formerly DDoS Response Team), L7 auto mitigation with WAF, health-based detection, per-org subscription).
 - **VPC Flow Logs**: VPC/subnet/ENI; to CloudWatch Logs, S3 or Firehose; custom formats (e.g., `pkt-srcaddr`, `flow-direction`, `traffic-path`); metadata only — not packet payloads. **Traffic Mirroring** for full packet capture. **Reachability Analyzer** (path analysis between two endpoints) and **Network Access Analyzer** (find unintended network paths) for troubleshooting.
 
 ### 1.4.4 IPv6 and dual-stack
 
-- VPCs get an Amazon-provided /56 (or BYOIP / IPAM pools); subnets /64. All IPv6 addresses are **globally unique and public-routable**; control inbound with SGs/NACLs.
+- VPCs get an Amazon-provided /56 (or BYOIP / IPAM pools, /44–/60); subnets typically /64 (allowed /44–/64). Amazon-provided IPv6 addresses are **globally unique and public-routable**; control inbound with SGs/NACLs. IPAM can also allocate private IPv6 ranges (ULA or private GUA) that AWS never advertises to the internet.
 - **Egress-only internet gateway**: outbound-only IPv6 (the NAT equivalent for IPv6).
 - **IPv6-only subnets** + **DNS64 + NAT64** (on NAT gateway) so IPv6-only workloads reach IPv4-only services.
 - Dual-stack ALB/NLB, CloudFront, Global Accelerator, API Gateway, and dual-stack S3/other endpoints.
@@ -342,19 +343,19 @@ Isolation mechanisms:
 | Weighted | % split (canary, blue/green) |
 | Latency | Lowest latency Region for the user |
 | Failover | Active/passive with health checks |
-| Geolocation | By continent/country/state — compliance, localization; needs a default record |
-| Geoproximity | By distance with **bias** to grow/shrink a Region's area (Traffic Flow) |
+| Geolocation | By continent/country/state — compliance, localization; add a default record, or unmatched locations get no answer |
+| Geoproximity | By distance with **bias** to grow/shrink a Region's area (standard records since Jan 2024; previously Traffic Flow only) |
 | IP-based | By client CIDR (e.g., route ISP ranges to specific endpoints) |
 | Multivalue answer | Up to 8 healthy records, client-side load balancing |
 
 - **Health checks**: endpoint (HTTP/HTTPS/TCP, string matching), **calculated** (combine child checks), **CloudWatch alarm**-based (for private resources). Health checkers are outside VPCs.
 - **Alias records**: to ELB, CloudFront, API Gateway, S3 website, Global Accelerator, other records; free queries; works at zone apex.
-- **Global Accelerator**: 2 static anycast IPs, traffic dials per endpoint group (Region), endpoint weights, health-check failover typically within seconds, client IP preservation for ALB/EC2, custom routing accelerators (map users to specific EC2 ports, e.g., gaming).
+- **Global Accelerator**: 2 static anycast IPs, traffic dials per endpoint group (Region), endpoint weights, health-check failover typically within seconds, client IP preservation for ALB, EC2 and NLBs with security groups, custom routing accelerators (map users to specific EC2 ports, e.g., gaming).
 - Choose GA when you need static IPs, non-HTTP protocols or faster failover than DNS TTL; choose CloudFront for caching and HTTP features.
 
 ---
 
-## Task 1.5 — Data, storage, and database architectures
+## Task 1.5 — Design data, storage, and database architectures
 
 ### 1.5.1 Data lake and lakehouse
 
@@ -390,7 +391,7 @@ Isolation mechanisms:
 | MongoDB-compatible documents | **DocumentDB** (elastic clusters for sharding, global clusters) |
 | Graph (relationships, fraud, knowledge graphs) | **Neptune** (Gremlin, openCypher, SPARQL); Neptune Analytics |
 | Wide-column Cassandra (CQL) | **Keyspaces** |
-| Time series | **Timestream** (for LiveAnalytics / for InfluxDB) |
+| Time series | **Timestream** (for InfluxDB; for LiveAnalytics closed to new customers since 20 Jun 2025) |
 | OLAP / warehouse | **Redshift** |
 | Full-text search, vectors | **OpenSearch** |
 
@@ -399,10 +400,10 @@ Isolation mechanisms:
 - **RDS Multi-AZ instance**: synchronous standby in another AZ, not readable, automatic failover (DNS flip, typically 1–2 min).
 - **RDS Multi-AZ DB cluster** (MySQL/PostgreSQL): 1 writer + 2 **readable** standbys in 3 AZs, faster failover (typically under 35 s), semi-synchronous.
 - **Read replicas**: asynchronous, same or cross-Region, can be promoted (manual) → DR. RDS Proxy for connection pooling and faster failover handling (great for Lambda).
-- **Aurora**: replicas share storage (lag typically <100 ms), failover to replica in ~30 s or less, failover priority tiers, custom endpoints, Auto Scaling replicas.
+- **Aurora**: replicas share storage (lag typically <100 ms), failover to a replica typically restores service in under 60 s (often under 30 s), failover priority tiers, custom endpoints, Auto Scaling replicas.
 - **Aurora Global Database**: storage-level replication to secondary Regions, typical lag under 1 s, RPO ≈ 1 s, RTO ≈ 1 min. **Switchover** (planned, no data loss) vs **failover** (unplanned, managed cross-Region). **Write forwarding** lets secondaries accept writes forwarded to the primary.
 - **DynamoDB global tables**: multi-active replication across Regions; default *multi-Region eventual consistency* (last-writer-wins, sub-second typical); **multi-Region strong consistency (MRSC)** option for RPO zero across 3 Regions.
-- **DynamoDB** capacity: on-demand vs provisioned with auto scaling; partition key design to avoid hot partitions; GSIs (eventually consistent, separate capacity) and LSIs (created at table creation, strongly consistent reads possible); Streams; PITR (35 days); export to S3.
+- **DynamoDB** capacity: on-demand vs provisioned with auto scaling; partition key design to avoid hot partitions; GSIs (eventually consistent, separate capacity) and LSIs (created at table creation, strongly consistent reads possible); Streams; PITR (recovery period configurable 1–35 days, default 35); export to S3.
 - **ElastiCache**: cluster mode enabled (sharding), Multi-AZ with auto failover, Global Datastore (cross-Region replication, Valkey/Redis OSS), ElastiCache Serverless.
 
 ### 1.5.5 Storage by access pattern
@@ -418,7 +419,7 @@ Isolation mechanisms:
 | ZFS / NFS low latency | **FSx for OpenZFS** |
 | Temporary, highest IOPS, lost on stop | **Instance store** |
 
-S3 performance: ≥3,500 PUT/COPY/POST/DELETE and 5,500 GET/HEAD requests per second **per prefix**; scale by spreading prefixes; multipart upload (recommended >100 MB, required >5 GB); byte-range fetches; **Transfer Acceleration** for long-distance uploads.
+S3 performance (general purpose buckets): ≥3,500 PUT/COPY/POST/DELETE and 11,000 GET/HEAD requests per second **per partitioned prefix** (reads were 5,500 before Nov 2026, so older questions may use that number); scale by spreading prefixes; multipart upload (recommended >100 MB, required >5 GB); byte-range fetches; **Transfer Acceleration** for long-distance uploads.
 
 ### 1.5.6 Caching strategies
 
@@ -448,7 +449,7 @@ S3 performance: ≥3,500 PUT/COPY/POST/DELETE and 5,500 GET/HEAD requests per se
 | "Expose a service privately to hundreds of customer VPCs" | PrivateLink endpoint service (NLB) |
 | "Static IPs, TCP/UDP, fast Regional failover" | Global Accelerator |
 | "Modify headers/redirects at edge, cheapest" | CloudFront Functions |
-| "Call external auth service at edge" | Lambda@Edge |
+| "Call external auth service at edge" | Lambda@Edge (any destination; CloudFront Functions can call only an origin on the same distribution) |
 | "On-prem must resolve AWS private zones" | Route 53 Resolver inbound endpoint + conditional forwarders |
 | "AWS must resolve on-prem names, many accounts" | Outbound endpoint + forwarding rules shared via RAM (or Route 53 Profiles) |
 | "Encrypt DX at layer 2" | MACsec; otherwise IPsec VPN over DX |
@@ -458,7 +459,7 @@ S3 performance: ≥3,500 PUT/COPY/POST/DELETE and 5,500 GET/HEAD requests per se
 | "IPv6-only workloads must reach IPv4 services" | DNS64 + NAT64 on NAT gateway |
 | "Global relational DB, RPO ~1 s, RTO ~1 min" | Aurora Global Database |
 | "Active-active multi-Region key-value" | DynamoDB global tables (MRSC if zero RPO needed) |
-| "RAG over company documents, least ops" | Bedrock Knowledge Bases + managed vector store |
+| "RAG over company documents, least ops" | Bedrock Managed Knowledge Base (or a knowledge base with a quick-create vector store) |
 | "Agent must call internal APIs as tools" | AgentCore Gateway (MCP) / Bedrock Agents action groups |
 | "Analyze combined data with a partner without exposing raw data" | AWS Clean Rooms |
 | "Fine-grained column/row access on data lake" | Lake Formation (LF-Tags, data filters) |
@@ -471,3 +472,33 @@ S3 performance: ≥3,500 PUT/COPY/POST/DELETE and 5,500 GET/HEAD requests per se
 4. Route 53 Resolver inbound + outbound endpoints between two VPCs (simulate on-prem with one VPC).
 5. Bedrock Knowledge Base on an S3 bucket; query with `RetrieveAndGenerate`; add metadata filter.
 6. Dual-stack VPC with egress-only IGW and NAT64/DNS64.
+
+## Sources
+
+Checked against public documentation on 29 December 2026.
+
+- Exam guide, Domain 1: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03-domain1.html
+- Exam guide, domains and weights: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/solutions-architect-professional-03.html
+- Exam guide, in-scope services: https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-03/sap-03-in-scope-services.html
+- SQS message quotas: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html
+- App Mesh end of support notice: https://docs.aws.amazon.com/app-mesh/latest/userguide/vpc-endpoints.html
+- ECR pull through cache: https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache.html
+- ECR image signing: https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-signing.html
+- Application Auto Scaling services: https://docs.aws.amazon.com/autoscaling/application/userguide/integrated-services-list.html
+- CloudFront Functions vs Lambda@Edge: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/edge-functions-choosing.html
+- CloudFront Functions network calls: https://aws.amazon.com/about-aws/whats-new/2026/11/cloudfront-functions-network-calls/
+- CloudFront origin failover: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/high_availability_origin_failover.html
+- Bedrock cross-Region inference: https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html
+- Bedrock service tiers: https://docs.aws.amazon.com/bedrock/latest/userguide/service-tiers-inference.html
+- Bedrock custom model inference: https://docs.aws.amazon.com/bedrock/latest/userguide/model-customization-use.html
+- AgentCore services: https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html
+- Bedrock KB data source connectors: https://docs.aws.amazon.com/bedrock/latest/userguide/data-source-connectors.html
+- Bedrock Managed Knowledge Base: https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html
+- Site-to-Site VPN quotas: https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html
+- FSx File Gateway availability: https://docs.aws.amazon.com/storagegateway/latest/APIReference/Welcome.html
+- Route 53 geoproximity expansion: https://aws.amazon.com/about-aws/whats-new/2024/01/amazon-route-53-expands-geoproximity-routing/
+- S3 read request rate increase: https://aws.amazon.com/about-aws/whats-new/2026/11/amazon-s3-increases-read-request-rate/
+- DynamoDB PITR: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Point-in-time-recovery.html
+- Aurora high availability: https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html
+- Timestream for LiveAnalytics availability: https://docs.aws.amazon.com/timestream/latest/developerguide/AmazonTimestreamForLiveAnalytics-availability-change.html
+- Private IPv6 addressing: https://aws.amazon.com/about-aws/whats-new/2024/08/aws-private-ipv6-addressing-vpcs-subnets

@@ -1,6 +1,6 @@
 # DOP-C02 Domain 3 — Resilient Cloud Solutions (15%)
 
-Tasks: 3.1 highly available solutions, 3.2 scalable solutions, 3.3 automated recovery to meet RTO/RPO.
+Tasks: 3.1 Implement highly available solutions to meet resilience and business requirements. 3.2 Implement solutions that are scalable to meet business requirements. 3.3 Implement automated recovery processes to meet RTO and RPO requirements.
 
 ---
 
@@ -17,7 +17,7 @@ Tasks: 3.1 highly available solutions, 3.2 scalable solutions, 3.3 automated rec
 | SPOF | Fix |
 |---|---|
 | Single EC2 instance | ASG (min 2) across AZs behind ELB; or ASG min=max=1 for self-healing single instance |
-| Single NAT Gateway | One NAT GW per AZ with per-AZ route tables |
+| Single NAT Gateway | One zonal NAT GW per AZ with per-AZ route tables, or a regional NAT gateway (Nov 2025) that expands across AZs |
 | Single-AZ RDS | Multi-AZ (instance or DB cluster), Aurora replicas in other AZs |
 | ElastiCache single node | Replication group with Multi-AZ auto failover |
 | EBS-only data | Snapshots (DLM/Backup), or move to EFS (multi-AZ) / S3 |
@@ -41,7 +41,7 @@ Tasks: 3.1 highly available solutions, 3.2 scalable solutions, 3.3 automated rec
 | OpenSearch | Multi-AZ with standby (3 AZs), dedicated master nodes |
 | FSx | Multi-AZ deployment types (Windows, ONTAP, OpenZFS) |
 
-### Cross-Region capabilities (exam guide calls these out)
+### Cross-Region capabilities (exam guide examples: DynamoDB, RDS, Route 53, S3, CloudFront)
 
 | Service | Cross-Region feature |
 |---|---|
@@ -50,7 +50,7 @@ Tasks: 3.1 highly available solutions, 3.2 scalable solutions, 3.3 automated rec
 | **Aurora** | **Global Database** (RPO ~1 s, RTO ~1 min, managed switchover/failover, write forwarding) |
 | **Route 53** | Failover, latency, geolocation, weighted routing with health checks; ARC routing controls |
 | **S3** | **Cross-Region Replication** (versioning required on both, IAM role, optional RTC 15-min SLA, replicate delete markers optional, KMS-encrypted objects need configuration), **Multi-Region Access Points** with failover controls |
-| **CloudFront** | Global edge; **origin groups** for origin failover (primary/secondary origins on 5xx/4xx codes) |
+| **CloudFront** | Global edge; **origin groups** for origin failover (primary/secondary origins; fails over on the codes you select from 400, 403, 404, 416, 429, 500, 502, 503, 504, for GET/HEAD/OPTIONS requests) |
 | ECR | Cross-Region replication |
 | KMS | Multi-Region keys |
 | Secrets Manager | Secret replication to Regions |
@@ -60,7 +60,7 @@ Tasks: 3.1 highly available solutions, 3.2 scalable solutions, 3.3 automated rec
 
 ### Load balancing for cross-AZ HA
 
-- **Target group health checks**: protocol, path, port, `HealthyThresholdCount`, `UnhealthyThresholdCount`, interval, timeout, success codes (`200-299`). Unhealthy targets get no traffic; if **all** targets are unhealthy ALB **fails open** (routes to all).
+- **Target group health checks**: protocol, path, port, `HealthyThresholdCount`, `UnhealthyThresholdCount`, interval, timeout, success codes (default `200`; ranges such as `200-299` allowed). Unhealthy targets get no traffic; if **all** targets are unhealthy ALB **fails open** (routes to all).
 - **Deregistration delay** (connection draining, default 300 s) — lower it for faster deployments if requests are short.
 - **Slow start** mode for new targets.
 - **ALB** also: **Automatic target weights (ATW)** anomaly mitigation to shift traffic away from targets returning more errors; **zonal shift** support (ARC) to move traffic away from an impaired AZ.
@@ -95,24 +95,24 @@ Tasks: 3.1 highly available solutions, 3.2 scalable solutions, 3.3 automated rec
 - **Scaling policies**: target tracking (recommended), step, simple (cooldown default 300 s), scheduled, **predictive**.
 - **Instance warmup** (default instance warmup) so new instances' metrics don't trigger more scaling prematurely.
 - **Health checks**: EC2 (default), **ELB** (turn on!), VPC Lattice, EBS, custom (`SetInstanceHealth`); **health check grace period** (default 300 s in console) avoids killing instances during boot.
-- **Lifecycle hooks**: `autoscaling:EC2_INSTANCE_LAUNCHING` → `Pending:Wait`, `autoscaling:EC2_INSTANCE_TERMINATING` → `Terminating:Wait`; default heartbeat timeout **3600 s** (max 7200 s per heartbeat; total up to 48 h with `RecordLifecycleActionHeartbeat`); default result `ABANDON` or `CONTINUE`; notifications to EventBridge/SNS/SQS → Lambda/SSM run tasks (install software, pull config, register in external system / drain, copy logs to S3) → `CompleteLifecycleAction`.
+- **Lifecycle hooks**: `autoscaling:EC2_INSTANCE_LAUNCHING` → `Pending:Wait`, `autoscaling:EC2_INSTANCE_TERMINATING` → `Terminating:Wait`; default heartbeat timeout **3600 s** (range 30–7200 s; extend with `RecordLifecycleActionHeartbeat` up to 48 h or 100 × the heartbeat timeout, whichever is smaller); default result `ABANDON` (or set `CONTINUE`); notifications to EventBridge/SNS/SQS → Lambda/SSM run tasks (install software, pull config, register in external system / drain, copy logs to S3) → `CompleteLifecycleAction`.
 - **Warm pools**: pre-initialized instances (Stopped (cheapest), Running, Hibernated) for apps with long boot; lifecycle hooks run when moving into the pool too; reuse on scale-in option.
-- **Instance refresh**: rolling replacement for launch template/AMI changes: `MinHealthyPercentage`, `MaxHealthyPercentage` (launch-before-terminate when >100%), **checkpoints**, **skip matching**, **auto rollback** (and alarm-based rollback), bake time; triggered by Image Builder pipeline events.
-- **Instance maintenance policy**: launch before terminating for health-replacement and refresh.
-- **Termination policies**: Default (AZ balance → oldest launch template/config → closest to next billing hour), `OldestInstance`, `NewestInstance`, `OldestLaunchTemplate`, `AllocationStrategy`, custom Lambda; **scale-in protection** for specific instances.
-- **Suspend processes** (`Launch`, `Terminate`, `HealthCheck`, `ReplaceUnhealthy`, `AZRebalance`, `AlarmNotification`, `ScheduledActions`, `AddToLoadBalancer`) — e.g., suspend `ReplaceUnhealthy` / `HealthCheck` while debugging an instance; put instance in **Standby** to troubleshoot/update without it being replaced.
+- **Instance refresh**: rolling replacement for launch template/AMI changes: `MinHealthyPercentage`, `MaxHealthyPercentage` (launch-before-terminate when >100%), **checkpoints**, **skip matching**, **auto rollback** (and alarm-based rollback), bake time; can be started by automation (e.g., SNS/EventBridge + Lambda) when an Image Builder pipeline publishes a new AMI.
+- **Instance maintenance policy**: min/max healthy percentage for replacement events (health check replacement, instance refresh); choose launch before terminating (max above 100%) or terminate and launch.
+- **Termination policies**: Default (AZ balance → allocation strategy alignment for mixed instances groups → outdated launch configuration/template → closest to next billing hour → random), `OldestInstance`, `NewestInstance`, `OldestLaunchTemplate`, `AllocationStrategy`, custom Lambda; **scale-in protection** for specific instances.
+- **Suspend processes** (`Launch`, `Terminate`, `HealthCheck`, `ReplaceUnhealthy`, `AZRebalance`, `AlarmNotification`, `ScheduledActions`, `AddToLoadBalancer`, `InstanceRefresh`) — e.g., suspend `ReplaceUnhealthy` / `HealthCheck` while debugging an instance; put instance in **Standby** to troubleshoot/update without it being replaced.
 - **Capacity Rebalancing** for Spot (replace at elevated interruption risk).
 
 ### Loosely coupled, serverless, containers
 
 - Buffer with **SQS** between tiers; **SNS/EventBridge** fan-out; **Kinesis** for streams; **Step Functions** for orchestration.
-- **API Gateway**: throttling (account default 10,000 rps / 5,000 burst per Region, stage/method limits, usage plans), caching (REST), Lambda/HTTP/AWS service integrations, private APIs.
+- **API Gateway**: throttling (account default 10,000 rps / 5,000 burst per Region, 2,500 / 1,250 in some newer Regions; stage/method limits, usage plans), caching (REST), Lambda/HTTP/AWS service integrations, private APIs.
 - **Lambda**: concurrency quotas, reserved and provisioned concurrency (scaled by Application Auto Scaling on schedule or utilization), SQS event source **maximum concurrency**, Kinesis **parallelization factor**, **SnapStart** for cold starts, Lambda@Edge.
 - **Fargate**: serverless containers for ECS/EKS; ECS service auto scaling; **Fargate Spot**.
 - **ECS capacity providers**: ASG capacity provider with **managed scaling** (target capacity %, scales ASG to fit tasks), **managed termination protection** (don't terminate instances with running tasks), managed instance draining; capacity provider strategy (base + weight).
 - **EKS autoscaling**: **Cluster Autoscaler** (scales managed node groups/ASGs when pods are pending), **Karpenter** (just-in-time nodes, consolidation, Spot), **HPA**, **VPA**, **EKS Auto Mode** (AWS-managed Karpenter-based nodes).
 - **DynamoDB**: on-demand or provisioned + auto scaling; DAX; adaptive capacity.
-- **RDS storage auto scaling** (max storage threshold; scales when free space < 10%, low-storage lasts 5 min, 6 h since last modification); Aurora storage grows automatically; **Aurora Auto Scaling** for replicas; **Aurora Serverless v2**.
+- **RDS storage auto scaling** (max storage threshold; scales when free space ≤ 10%, low storage lasts at least 5 min, and the previous storage optimization has finished with fewer than 4 storage modifications in the past 24 h; the old 6-hour wait was removed in July 2026); Aurora storage grows automatically; **Aurora Auto Scaling** for replicas; **Aurora Serverless v2**.
 - **Caching**: CloudFront, API Gateway cache, ElastiCache, DAX.
 
 ### Global scalability
@@ -136,7 +136,7 @@ Tasks: 3.1 highly available solutions, 3.2 scalable solutions, 3.3 automated rec
 ### AWS Backup
 
 - Backup plans (frequency, window, lifecycle to cold storage, retention, **copy to another Region/account**), resource assignment by tags, **backup vaults** (KMS, access policies, **Vault Lock** governance/compliance), **Organizations backup policies**, **cross-account backup** (delegated admin), **Backup Audit Manager** (compliance reports), **restore testing** (automated scheduled restore jobs + validation).
-- Continuous backups / **PITR** for RDS, Aurora, S3 and SAP HANA (RPO minutes); DynamoDB PITR native (35 days).
+- Continuous backups / **PITR** (up to 35 days) for RDS, Aurora, S3 and SAP HANA on EC2, plus log-based PITR for self-managed SQL Server and Oracle (RPO minutes); DynamoDB PITR native (recovery period 1–35 days, default 35).
 - **AWS Elastic Disaster Recovery** for server-level replication (RPO seconds, RTO minutes, drills, failback).
 
 ### S3 recovery patterns
@@ -145,7 +145,7 @@ Tasks: 3.1 highly available solutions, 3.2 scalable solutions, 3.3 automated rec
 
 ### Systems Manager for recovery
 
-- Automation runbooks: `AWS-RestoreFromBackup`-style custom runbooks, `AWS-CreateImage`, promote read replica (`aws:executeAwsApi` `PromoteReadReplica`), update Route 53 records, scale ASGs.
+- Automation runbooks: custom restore runbooks (e.g., `aws:executeAwsApi` calling AWS Backup `StartRestoreJob`), `AWS-CreateImage`, promote read replica (`aws:executeAwsApi` `PromoteReadReplica`), update Route 53 records, scale ASGs.
 - Trigger via CloudWatch alarm → EventBridge → Automation.
 
 ### Testing failover
@@ -193,3 +193,33 @@ Tasks: 3.1 highly available solutions, 3.2 scalable solutions, 3.3 automated rec
 3. Aurora cluster failover test; measure app reconnect time with and without RDS Proxy.
 4. Route 53 failover records between two Regions with health checks.
 5. FIS experiment: stop 50% of ECS tasks with an alarm stop condition.
+
+## Sources
+
+Checked against public documentation on 29 December 2026.
+
+- Exam guide, Domain 3: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain3.html
+- Exam guide, domain weightings: https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02.html
+- RDS Multi-AZ DB instance failover: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html
+- Aurora Global Database switchover and failover: https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database-disaster-recovery.html
+- failover-global-cluster CLI: https://docs.aws.amazon.com/cli/latest/reference/rds/failover-global-cluster.html
+- DynamoDB point-in-time recovery: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Point-in-time-recovery.html
+- S3 replication requirements: https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-requirements.html
+- Instance refresh on new Image Builder AMI (aws-samples): https://github.com/aws-samples/ec2-auto-scaling-instance-refresh-sample
+- CloudFront origin failover: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/high_availability_origin_failover.html
+- Regional NAT gateways: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html
+- ALB target group health checks: https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html
+- PutLifecycleHook API: https://docs.aws.amazon.com/autoscaling/ec2/APIReference/API_PutLifecycleHook.html
+- LifecycleHook (GlobalTimeout): https://docs.aws.amazon.com/autoscaling/ec2/APIReference/API_LifecycleHook.html
+- Health check grace period: https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-check-grace-period.html
+- Warm pools: https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html
+- Instance maintenance policies: https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-maintenance-policy-overview-and-considerations.html
+- Termination policies: https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-termination-policies.html
+- Suspend and resume processes: https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-suspend-resume-processes.html
+- API Gateway quotas: https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html
+- RDS storage autoscaling: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIOPS.Autoscaling.html
+- RDS four storage modifications in 24 hours: https://aws.amazon.com/about-aws/whats-new/2026/07/amazon-rds-upto-four-storage-modifications-24-hours/
+- AWS Backup continuous backups and PITR: https://docs.aws.amazon.com/aws-backup/latest/devguide/point-in-time-recovery.html
+- Elastic Disaster Recovery concepts: https://docs.aws.amazon.com/drs/latest/userguide/CloudEndure-Concepts.html
+- DR strategies (Well-Architected REL13-BP02): https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html
+- FIS scenario library: https://docs.aws.amazon.com/fis/latest/userguide/scenario-library-scenarios.html
